@@ -25,9 +25,6 @@ export const getIqLevel = (points: number, lang: Lang = 'sr'): string => {
   return 'MISTERIJA';
 };
 
-// Native size of iq_frame.png is 1672x941. We scale the whole frame's height down 25%
-// (not crop) — the full artwork stays visible, just flatter — so the container's aspect
-// ratio uses height*0.75.
 const FRAME_ASPECT = `${1672} / ${941 * 0.75}`;
 
 const TEXT_OUTLINE = '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 3px rgba(0,0,0,0.5)';

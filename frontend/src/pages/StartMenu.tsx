@@ -60,9 +60,7 @@ export function StartMenu({ onEnterProfessor, onEnterStudent, onStore, onLeaderb
           className="w-full h-full object-cover transition-all duration-500"
         />
 
-        {/* Language toggle */}
         <div className="absolute left-[-7.5%] top-[-3.5%] z-[200] flex items-center">
-          {/* invisible left hit area */}
           <button
             onClick={toggleLang}
             className="w-10 h-full absolute -left-10 top-0 bg-transparent cursor-pointer"
@@ -81,7 +79,6 @@ export function StartMenu({ onEnterProfessor, onEnterStudent, onStore, onLeaderb
               style={{ imageRendering: 'pixelated' }}
             />
           </button>
-          {/* invisible right hit area */}
           <button
             onClick={toggleLang}
             className="w-10 h-full absolute -right-10 top-0 bg-transparent cursor-pointer"
@@ -208,7 +205,6 @@ export function StartMenu({ onEnterProfessor, onEnterStudent, onStore, onLeaderb
                   style={{ imageRendering: 'pixelated' }}
                 />
 
-                {/* pano.png ships blank — the note text baked into the old pano-meni.jpg is redrawn here */}
                 <div className="absolute left-[9%] top-[40%] w-[36%] h-[45%] flex flex-col items-center text-center px-2 pointer-events-none">
                   <h3 className="font-retro text-base md:text-xl text-[#2d1b0d] mb-2">{t('boardStoreTitle')}</h3>
                   <p className="font-pixel text-[10px] md:text-sm text-[#3d2b1f] leading-snug">{t('boardStoreDesc')}</p>

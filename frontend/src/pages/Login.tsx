@@ -42,7 +42,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
       <img src="/assets/login-bg.jpg" alt="" className="absolute inset-0 w-full h-full object-cover" />
       <div className="absolute inset-0 bg-black/40" />
 
-      {/* Logo — independent, floats above the popup */}
       <img
         src="/assets/login_logo.png"
         alt="feynit Logo"
@@ -65,7 +64,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
             draggable={false}
           />
 
-          {/* ── Tab: PRIJAVA ── */}
           <button
             type="button"
             onClick={() => switchMode('login')}
@@ -83,7 +81,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
             Prijava
           </span>
 
-          {/* ── Tab: REGISTRACIJA ── */}
           <button
             type="button"
             onClick={() => switchMode('register')}
@@ -103,7 +100,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
 
           {mode === 'login' && (
             <>
-              {/* Email */}
               <input
                 type="email"
                 value={email}
@@ -114,7 +110,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 style={{ ...inputStyle, left: '16%', top: '33.9%', width: '67.7%', height: '8.2%' }}
               />
 
-              {/* Password */}
               <input
                 type="password"
                 value={password}
@@ -126,7 +121,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 style={{ ...inputStyle, left: '16%', top: '45%', width: '67.7%', height: '8.2%' }}
               />
 
-              {/* Zapamti me checkbox */}
               <div
                 onClick={() => setRememberMe(r => !r)}
                 className="absolute cursor-pointer flex items-center justify-center"
@@ -140,7 +134,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 Zapamti me
               </span>
 
-              {/* Uđi u školu */}
               <button
                 type="submit"
                 disabled={loading}
@@ -158,7 +151,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
 
           {mode === 'register' && (
             <>
-              {/* Ime */}
               <input
                 type="text"
                 value={name}
@@ -169,7 +161,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 style={{ ...inputStyle, left: '16%', top: '32.8%', width: '67.7%', height: '8.2%' }}
               />
 
-              {/* Email */}
               <input
                 type="email"
                 value={email}
@@ -180,7 +171,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 style={{ ...inputStyle, left: '16%', top: '42.5%', width: '67.7%', height: '8.2%' }}
               />
 
-              {/* Password */}
               <input
                 type="password"
                 value={password}
@@ -192,7 +182,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 style={{ ...inputStyle, left: '16%', top: '54.2%', width: '67.7%', height: '8.2%' }}
               />
 
-              {/* Zapamti me checkbox */}
               <div
                 onClick={() => setRememberMe(r => !r)}
                 className="absolute cursor-pointer flex items-center justify-center"
@@ -206,7 +195,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 Zapamti me
               </span>
 
-              {/* Registruj se */}
               <button
                 type="submit"
                 disabled={loading}

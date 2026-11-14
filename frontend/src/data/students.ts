@@ -7,11 +7,7 @@ export interface Student {
   avatar: string;
   prompt: string;
   voice: string;
-  /** Filename prefix for the 4-state portrait set (`[imageKey]_idle.png`, `_talking`, `_thinking`, `_confused`)
-   *  used in LearningMode. Falls back to `id` when omitted. */
   imageKey?: string;
-  /** System-instruction persona used in LearningMode (the character teaches the player there).
-   *  Distinct from `prompt`, which drives the character's "student" persona in TeachingMode. */
   learningPrompt?: string;
 }
 

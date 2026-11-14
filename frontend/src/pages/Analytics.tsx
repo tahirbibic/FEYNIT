@@ -99,12 +99,10 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
         });
 
         let text = response.text || "{}";
-        // Strip markdown code fences if present
         const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (fenceMatch) {
           text = fenceMatch[1];
         } else {
-          // Extract first JSON object from the text in case of preamble
           const jsonMatch = text.match(/\{[\s\S]*\}/);
           if (jsonMatch) text = jsonMatch[0];
         }
@@ -139,7 +137,6 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
     generateReport();
   }, []);
 
-  // Chronological (oldest -> newest) view of history for the trend chart / aggregates.
   const chronological = useMemo(() => [...history].reverse(), [history]);
 
   const totalScore = useMemo(
@@ -173,13 +170,11 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
 
   return (
     <div className="relative w-full h-full bg-[#2d1b0d] text-[#f9f2e3] flex flex-col font-pixel overflow-y-auto custom-scrollbar">
-      {/* faint wood-grain wash instead of a flat void behind the report card */}
       <div
         className="absolute inset-0 pointer-events-none opacity-40"
         style={{ background: 'repeating-linear-gradient(180deg, #3d2b1f 0px, #3d2b1f 2px, #2d1b0d 2px, #2d1b0d 4px)' }}
       />
       <div className="relative z-[1] w-full max-w-5xl mx-auto p-4 md:p-6">
-        {/* HEADER — single breadcrumb-style back control, on a wood bar */}
         <header className="flex items-center justify-between gap-3 mb-6 md:mb-8 border-4 border-[#5e411b] bg-[#8b5a33] px-4 py-3" style={{ boxShadow: '4px 4px 0 #000' }}>
           <div className="flex items-center gap-3 md:gap-4 min-w-0">
             <div className="shrink-0 p-2.5 md:p-3 bg-[#4ade80] border-4 border-[#166534]" style={{ boxShadow: '3px 3px 0 #000' }}>
@@ -207,7 +202,6 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
             animate={{ opacity: 1, y: 0 }}
             className="space-y-6 md:space-y-8 pb-10"
           >
-            {/* KEY METRICS */}
             <section aria-label={t('performanceBreakdown')} className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
               <StatCard icon={<Layers size={20} />} label={t('totalScore')} value={totalScore} accent="#2563eb" />
               <StatCard icon={<Target size={20} />} label={t('averageScore')} value={averageScore} suffix="/100" accent="#0d9488" />
@@ -215,7 +209,6 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
               <StatCard icon={<Award size={20} />} label={t('totalSessions')} value={totalSessions} accent="#7c3aed" />
             </section>
 
-            {/* MAIN ANALYTICS — this session + trend, framed like a paper report card */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
               <PixelPanel variant="paper" className="lg:col-span-1 relative overflow-hidden flex flex-col justify-between">
                 <div className="absolute -top-2 -right-2 opacity-10 pointer-events-none text-[#8b5a33]">
@@ -256,7 +249,6 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
               </PixelPanel>
             </section>
 
-            {/* SECONDARY DATA */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
               <PixelPanel variant="sage" borderColor="#166534">
                 <h3 className="text-sm font-bold text-green-300 mb-3 flex items-center gap-2 uppercase tracking-wider font-retro">
@@ -309,7 +301,6 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
               </PixelPanel>
             </section>
 
-            {/* Confusion, kept as a compact secondary stat rather than competing with the hero score */}
             <section>
               <PixelPanel variant="paper" className="flex items-center justify-between flex-wrap gap-4">
                 <div className="flex items-center gap-3">

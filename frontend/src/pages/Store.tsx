@@ -15,15 +15,8 @@ interface StoreProps {
   setActiveStudentId: React.Dispatch<React.SetStateAction<string>>;
 }
 
-// The 4 students shown in the shop slots, in order
 const SLOT_IDS = ['marko', 'jovana', 'viktor', 'vuk'];
 
-// Per-slot: image hitbox, name label, kupi button.
-// NOTE: shop.jpeg was illustrated with 3 stall positions (previously stefan/jovana/viktor).
-// The 4th slot below (for vuk) is an estimated position continuing the same spacing —
-// it isn't matched to hand-drawn stall art the way the first 3 are, since no updated
-// shop.jpeg with a 4th stall was provided. Adjust these percentages once you see it rendered,
-// or swap in new artwork with an actual 4th stall.
 const SLOTS = [
   { imgLeft: 18.25, nameLeft: 18.25, btnLeft: 19.5, btnWidth: 11 },
   { imgLeft: 31,    nameLeft: 31,    btnLeft: 32,   btnWidth: 11 },
@@ -50,7 +43,6 @@ export function Store({
 
   const handleBuy = (student: typeof STUDENTS[0]) => {
     if (activeStudentId === student.id) {
-      // unequip — fall back to default student marko
       setActiveStudentId('marko');
       setUnequipped(true);
       setTimeout(() => setUnequipped(false), 2000);
@@ -83,7 +75,6 @@ export function Store({
         style={{ pointerEvents: 'none' }}
       />
 
-      {/* Purchase success toast */}
       <AnimatePresence>
         {purchaseSuccess && (
           <motion.div
@@ -98,7 +89,6 @@ export function Store({
         )}
       </AnimatePresence>
 
-      {/* Unequip toast */}
       <AnimatePresence>
         {unequipped && (
           <motion.div
@@ -112,7 +102,6 @@ export function Store({
         )}
       </AnimatePresence>
 
-      {/* Student slots */}
       {shopStudents.map((student, idx) => {
         const slot = SLOTS[idx];
         const isUnlocked = unlockedStudents.includes(student.id);
@@ -123,7 +112,6 @@ export function Store({
 
         return (
           <div key={student.id}>
-            {/* Hover tooltip */}
             <AnimatePresence>
               {isHovered && (
                 <motion.div
@@ -140,7 +128,6 @@ export function Store({
               )}
             </AnimatePresence>
 
-            {/* Invisible hitbox — hover detection at exact size */}
             <div
               className="absolute cursor-help z-10"
               style={{ left: `${slot.imgLeft}%`, top: '34%', width: '14%', height: '29%' }}
@@ -148,7 +135,6 @@ export function Store({
               onMouseLeave={() => setHoveredId(null)}
             />
 
-            {/* Visually larger image — centered on hitbox, no pointer events */}
             <motion.img
               src={student.avatar}
               alt={student.name}
@@ -160,8 +146,6 @@ export function Store({
                 ${isActive ? 'drop-shadow-[0_0_14px_rgba(255,193,7,0.7)]' : ''}
               `}
               style={{
-                // Shrunk 2.5x from the original 28% x 55%, then another 0.125x (12.5%) smaller —
-                // always re-centered on the same point (left+7%, top 47.5%) so tiles stay centered.
                 left: `calc(${slot.imgLeft}% + 2.1%)`,
                 top: '37.875%',
                 width: '9.8%',
@@ -171,7 +155,6 @@ export function Store({
               }}
             />
 
-            {/* Price label (over the drawn label bar) */}
             <div
               className="absolute flex flex-col items-center justify-center"
               style={{ left: `${slot.nameLeft}%`, top: '61%', width: '14%', height: '9%' }}
@@ -197,7 +180,6 @@ export function Store({
               )}
             </div>
 
-            {/* Transparent Kupi button overlay */}
             <button
               onClick={() => handleBuy(student)}
               className={`absolute border-none cursor-pointer transition-colors
@@ -215,7 +197,6 @@ export function Store({
         );
       })}
 
-      {/* Transparent VRATI SE NAZAD button */}
       <button
         onClick={onBack}
         className="absolute cursor-pointer bg-transparent border-none"

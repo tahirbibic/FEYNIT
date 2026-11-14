@@ -44,3 +44,7 @@ supabase/migrations/
 
 # Downloaded tools/binaries
 cloudflared-windows-amd64.exe
+
+# Demo material
+demo/
+backend/demo/
