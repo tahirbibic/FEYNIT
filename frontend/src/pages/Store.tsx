@@ -57,12 +57,12 @@ export function Store({
       return;
     }
     if (unlockedStudents.includes(student.id)) {
-      playSound('/assets/sfx/equip.mp3'); // place your equip SFX file here
+      playSound('/assets/sfx/equip.wav');
       setActiveStudentId(student.id);
       return;
     }
     if (iqPoints >= student.cost) {
-      playSound('/assets/sfx/coin-purchase.mp3'); // place your purchase SFX file here
+      playSound('/assets/sfx/coin-purchase.wav');
       setIqPoints(prev => prev - student.cost);
       setUnlockedStudents(prev => [...prev, student.id]);
       setActiveStudentId(student.id);

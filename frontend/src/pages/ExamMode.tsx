@@ -127,7 +127,7 @@ ${chatHistory || 'Nema transkripta, koristi samo tekst lekcije.'}`;
             else if (correctCount >= 5) letter = 'B';
             else if (correctCount >= 4) letter = 'C';
             else if (correctCount >= 3) letter = 'D';
-            playSound('/assets/sfx/iq-earned.mp3'); // place your IQ-earned SFX file here
+            playSound('/assets/sfx/iq-earned.wav');
             setGrade({ score: correctCount, letter, iqEarned: correctCount * 10 });
           }, 2000);
         }, 3000);
@@ -162,7 +162,7 @@ ${chatHistory || 'Nema transkripta, koristi samo tekst lekcije.'}`;
             else if (correctCount >= 5) letter = 'B';
             else if (correctCount >= 4) letter = 'C';
             else if (correctCount >= 3) letter = 'D';
-            playSound('/assets/sfx/iq-earned.mp3'); // place your IQ-earned SFX file here
+            playSound('/assets/sfx/iq-earned.wav');
             setGrade({ score: correctCount, letter, iqEarned: correctCount * 10 });
           }, 2000);
         }, 3000);

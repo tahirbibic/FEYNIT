@@ -3,10 +3,30 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { createClient } from "@supabase/supabase-js";
 import Groq from "groq-sdk";
 import { createRequire } from "module";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import {
+  addDocument,
+  createSession,
+  createUser,
+  deleteSession,
+  findUserByEmail,
+  getDocument,
+  getUserByToken,
+  getUserStats,
+  leaderboardTop,
+  listDocuments,
+  readUpload,
+  saveUpload,
+  topUsers,
+  updateDocumentText,
+  upsertLeaderboard,
+  upsertUserStats,
+  verifyCredentials,
+  type User,
+} from "./store.js";
+import { containsImage, generateLocalContent } from "./localAi.js";
 
 const _require = createRequire(import.meta.url);
 const workerPath = _require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
@@ -36,13 +56,9 @@ if (groqClient) {
   }).catch((err: any) => {
     console.error("Groq: connection FAILED —", err.message);
   });
+} else {
+  console.warn("Groq: GROQ_API_KEY not set — using the built-in offline AI engine instead.");
 }
-
-// Backend uses the service role key (bypasses RLS) — never expose this key to the frontend.
-const supabase =
-  process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
-    : null;
 
 function toGroqMessages(
   contents: any[],
@@ -136,7 +152,7 @@ const app = express();
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.sendStatus(200); return; }
   next();
 });
@@ -144,10 +160,137 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
+// ── Auth helpers ───────────────────────────────────────────────────────────
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function publicUser(user: User) {
+  return { id: user.id, email: user.email, displayName: user.display_name };
+}
+
+function bearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.toLowerCase().startsWith("bearer ")) return null;
+  const token = header.slice(7).trim();
+  return token.length > 0 ? token : null;
+}
+
+function requireUser(req: express.Request, res: express.Response): User | null {
+  const token = bearerToken(req);
+  const user = token ? getUserByToken(token) : null;
+  if (!user) {
+    res.status(401).json({ error: "Nisi prijavljen." });
+    return null;
+  }
+  return user;
+}
+
+// ── Auth endpoints ─────────────────────────────────────────────────────────
+
+app.post("/api/auth/register", (req, res) => {
+  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const password = String(req.body?.password ?? "");
+  const displayName = sanitizeText(req.body?.displayName, 40) || email.split("@")[0];
+
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Neispravan email." });
+  if (password.length < 6) return res.status(400).json({ error: "Lozinka mora imati bar 6 karaktera." });
+  if (findUserByEmail(email)) return res.status(409).json({ error: "Korisnik sa tim emailom već postoji." });
+
+  const user = createUser(email, displayName, password);
+  const session = createSession(user.id);
+  res.status(201).json({ user: publicUser(user), token: session.token });
+});
+
+app.post("/api/auth/login", (req, res) => {
+  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const password = String(req.body?.password ?? "");
+  const user = verifyCredentials(email, password);
+  if (!user) return res.status(401).json({ error: "Email ili lozinka nisu ispravni." });
+
+  const session = createSession(user.id);
+  res.json({ user: publicUser(user), token: session.token });
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  res.json({ user: publicUser(user) });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const token = bearerToken(req);
+  if (token) deleteSession(token);
+  res.json({ ok: true });
+});
+
+// ── User stats (cloud sync replacement) ────────────────────────────────────
+
+app.get("/api/user-stats/top", (req, res) => {
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 100);
+  res.json(topUsers(limit));
+});
+
+app.get("/api/user-stats/:userId", (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  if (req.params.userId !== user.id) return res.status(403).json({ error: "Zabranjen pristup." });
+  const stats = getUserStats(user.id);
+  if (!stats) return res.status(404).json({ error: "Nema sačuvanih podataka." });
+  res.json(stats);
+});
+
+app.post("/api/user-stats", (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const body = req.body ?? {};
+
+  const iqPoints = Number(body.iq_points);
+  const studentLevel = Number(body.student_level);
+  const unlocked = Array.isArray(body.unlocked_students)
+    ? body.unlocked_students.map((id: unknown) => sanitizeText(id, 40)).filter(Boolean).slice(0, 50)
+    : ["marko"];
+  const history = Array.isArray(body.history) ? body.history.slice(0, 200) : [];
+
+  const row = upsertUserStats({
+    user_id: user.id,
+    username: sanitizeText(body.username, 40) || user.display_name,
+    iq_points: Number.isFinite(iqPoints) ? Math.max(0, Math.floor(iqPoints)) : 60,
+    student_level: Number.isFinite(studentLevel) ? Math.max(1, Math.floor(studentLevel)) : 1,
+    unlocked_students: unlocked.length > 0 ? unlocked : ["marko"],
+    active_student_id: sanitizeText(body.active_student_id, 40) || "marko",
+    history,
+  });
+
+  res.json(row);
+});
+
+// ── AI proxy ───────────────────────────────────────────────────────────────
+
+app.get("/api/health", (_req, res) => {
+  res.json({
+    ok: true,
+    ai: Boolean(groqClient),
+    localAi: true,
+    ttsEnglish: Boolean(groqClient),
+    ttsSerbian: Boolean(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION),
+    storage: "local",
+  });
+});
+
 app.post("/api/ai/generate", async (req, res) => {
   const { contents, systemInstruction, generationConfig } = req.body;
+
+  // Without a cloud key every AI call is answered by the offline engine, so the game
+  // still works end to end. The only thing it can't do is read text out of images.
+  const localAnswer = () => generateLocalContent({ contents, systemInstruction, generationConfig });
+
   if (!groqClient) {
-    return res.status(500).json({ error: "GROQ_API_KEY is not configured." });
+    if (containsImage(contents)) {
+      return res.status(422).json({
+        error: "Čitanje teksta sa slike radi samo uz GROQ_API_KEY. Sačuvaj fajl kao PDF ili nalepi tekst.",
+      });
+    }
+    return res.json({ text: localAnswer(), local: true });
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25_000);
@@ -168,7 +311,13 @@ app.post("/api/ai/generate", async (req, res) => {
   } catch (error: any) {
     clearTimeout(timer);
     console.error("AI Error:", error.message);
-    sendError(500, error.message ?? "AI request failed");
+    if (res.headersSent) return;
+    // A quota or network failure shouldn't end the lesson — answer offline instead.
+    try {
+      res.json({ text: localAnswer(), local: true });
+    } catch (_) {
+      sendError(500, error.message ?? "AI request failed");
+    }
   }
 });
 
@@ -264,6 +413,8 @@ app.post("/api/tts", async (req, res) => {
   }
 });
 
+// ── PDF / content library ──────────────────────────────────────────────────
+
 app.post("/api/extract-pdf", async (req, res) => {
   const { base64Data } = req.body;
   if (!base64Data) return res.status(400).json({ error: "Missing base64Data." });
@@ -320,44 +471,29 @@ app.get("/api/content-pdfs/:filename", async (req, res) => {
   }
 });
 
-app.get("/api/leaderboard", async (_req, res) => {
-  if (!supabase) return res.json([]);
-  const { data, error } = await supabase
-    .from("leaderboard")
-    .select("username, score")
-    .order("score", { ascending: false })
-    .limit(20);
-  if (error) return res.json([]);
-  res.json(data || []);
+// ── Leaderboard ────────────────────────────────────────────────────────────
+
+app.get("/api/leaderboard", (_req, res) => {
+  res.json(leaderboardTop(20));
 });
 
-app.post("/api/leaderboard/upsert", async (req, res) => {
+app.post("/api/leaderboard/upsert", (req, res) => {
   const username = sanitizeText(req.body?.username, 50);
   const score = Number(req.body?.score);
   if (!username || !Number.isFinite(score)) {
     return res.status(400).json({ error: "Missing username or score." });
   }
-  if (!supabase) return res.status(500).json({ error: "Supabase not configured." });
-  const { error } = await supabase
-    .from("leaderboard")
-    .upsert({ username, score, updated_at: new Date().toISOString() }, { onConflict: "username" });
-  if (error) return res.status(500).json({ error: error.message });
+  upsertLeaderboard(username, Math.max(0, Math.floor(score)));
   res.json({ ok: true });
 });
 
-app.get("/api/documents", async (_req, res) => {
-  if (!supabase) return res.status(500).json({ error: "Supabase nije konfigurisan." });
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) return res.status(500).json({ error: error.message });
-  res.json(data);
+// ── Documents library (local disk instead of Supabase storage) ─────────────
+
+app.get("/api/documents", (_req, res) => {
+  res.json(listDocuments());
 });
 
 app.post("/api/documents/upload", async (req, res) => {
-  if (!supabase) return res.status(500).json({ error: "Supabase nije konfigurisan." });
-
   const name = sanitizeText(req.body?.name, 150);
   const subject = sanitizeText(req.body?.subject, 100);
   const { base64Data, mimeType } = req.body;
@@ -366,8 +502,7 @@ app.post("/api/documents/upload", async (req, res) => {
   }
 
   // Only PDFs are accepted here — checked by declared type AND by the file's own
-  // magic bytes, so a mislabeled/renamed file can't slip through. The client's
-  // declared mimeType is never trusted for what actually gets stored (see below).
+  // magic bytes, so a mislabeled/renamed file can't slip through.
   if (mimeType !== "application/pdf") {
     return res.status(400).json({ error: "Samo PDF fajlovi su dozvoljeni." });
   }
@@ -389,42 +524,29 @@ app.post("/api/documents/upload", async (req, res) => {
   try {
     const extractedText = await extractPdfText(fileBuffer);
     const storagePath = `${Date.now()}_${name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    // Storage is Supabase's object storage bucket — never the backend's own filesystem
-    // and never served as a static/executable path, so uploaded content can't be
-    // executed regardless of what's inside it. contentType is hardcoded here (not the
-    // client-supplied mimeType) since we've already verified this is a PDF.
-    const { error: uploadError } = await supabase.storage
-      .from("documents")
-      .upload(storagePath, fileBuffer, { contentType: "application/pdf" });
-    if (uploadError) return res.status(500).json({ error: uploadError.message });
-    const { data, error: insertError } = await supabase
-      .from("documents")
-      .insert({ name, subject: subject || "Opšte", storage_path: storagePath, extracted_text: extractedText, file_size: fileBuffer.length })
-      .select()
-      .single();
-    if (insertError) return res.status(500).json({ error: insertError.message });
-    res.json(data);
+    // The file is written under backend/data/uploads and only ever read back by this
+    // server — never served as a static/executable path, so uploads can't be executed.
+    saveUpload(storagePath, fileBuffer);
+    const row = addDocument({
+      name,
+      subject: subject || "Opšte",
+      storagePath,
+      extractedText,
+      fileSize: fileBuffer.length,
+    });
+    res.json(row);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });
 
 app.post("/api/documents/:id/load", async (req, res) => {
-  if (!supabase) return res.status(500).json({ error: "Supabase nije konfigurisan." });
-  const { data: doc, error: fetchError } = await supabase
-    .from("documents")
-    .select("*")
-    .eq("id", req.params.id)
-    .single();
-  if (fetchError || !doc) return res.status(404).json({ error: "Dokument nije pronađen." });
+  const doc = getDocument(req.params.id);
+  if (!doc) return res.status(404).json({ error: "Dokument nije pronađen." });
   if (doc.extracted_text) return res.json({ text: doc.extracted_text });
   try {
-    const { data: fileData, error: downloadError } = await supabase.storage
-      .from("documents")
-      .download(doc.storage_path);
-    if (downloadError) return res.status(500).json({ error: downloadError.message });
-    const extractedText = await extractPdfText(Buffer.from(await fileData.arrayBuffer()));
-    await supabase.from("documents").update({ extracted_text: extractedText }).eq("id", doc.id);
+    const extractedText = await extractPdfText(readUpload(doc.storage_path));
+    updateDocumentText(doc.id, extractedText);
     res.json({ text: extractedText });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

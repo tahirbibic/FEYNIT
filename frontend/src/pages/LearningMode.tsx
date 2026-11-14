@@ -45,9 +45,8 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     // Text is on screen now — "talking" regardless of whether audio actually plays.
     setTeacherState('talking');
 
-    if (isMutedRef.current || lang === 'sr') {
-      // No TTS voice for this mode in Serbian, or muted — hold "talking" briefly for the
-      // text to register, then rest.
+    if (isMutedRef.current) {
+      // Muted — hold "talking" briefly for the text to register, then rest.
       setTimeout(() => setTeacherState('neutral'), 2000);
       return;
     }
@@ -64,7 +63,7 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
       if (window.speechSynthesis) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(cleanedText);
-        utterance.lang = 'en-US'; // this catch branch only runs for English — Serbian returns early above
+        utterance.lang = lang === 'sr' ? 'sr-RS' : 'en-US';
         const onSynthEnd = () => {
           setTeacherState('neutral');
           isSpeakingRef.current = false;

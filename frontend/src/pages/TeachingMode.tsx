@@ -49,7 +49,8 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
 
   const speak = async (text: string) => {
     if (!isTtsEnabled) return;
-    if (lang === 'sr') return; // No Serbian TTS voice for characters — stays silent, text-only.
+    // Serbian has no Groq voice, so the request fails fast and the browser voice below
+    // reads it instead — same fallback English uses when no key is configured.
     const cleanedText = text.replace(/\[CONFUSION:\s*\d+\]/g, '').trim();
     if (!cleanedText) return;
 
@@ -67,7 +68,7 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
       if (window.speechSynthesis) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(cleanedText);
-        utterance.lang = 'en-US'; // this catch branch only runs for English — Serbian returns early above
+        utterance.lang = lang === 'sr' ? 'sr-RS' : 'en-US';
         utterance.onstart = () => setStudentState('talking');
         const onSynthEnd = () => {
           setStudentState('neutral');

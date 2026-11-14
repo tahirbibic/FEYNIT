@@ -5,7 +5,6 @@
 [![Vite](https://img.shields.io/badge/Vite-6-purple.svg?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 [![Express](https://img.shields.io/badge/Express-4-lightgrey.svg?logo=express&logoColor=white)](https://expressjs.com)
-[![Supabase](https://img.shields.io/badge/Supabase-Database-emerald.svg?logo=supabase&logoColor=white)](https://supabase.com)
 [![Groq](https://img.shields.io/badge/Groq-LLM_%26_TTS-orange.svg?logoColor=white)](https://groq.com)
 
 **FEYNIT** is an interactive, gamified learning application designed around the **Feynman Technique** ("Explain it like I'm five"). By acting as a teacher and explaining complex topics to AI-powered students with distinct personalities, users deepen their own understanding. The game rewards clarity, penalizes jargon, and tests the student's absorption of the material via AI-generated exams.
@@ -32,8 +31,8 @@
 
 *   **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, Motion (Framer Motion)
 *   **Backend**: Express 4, Node.js, TSX (TypeScript execution)
-*   **AI Integration**: Groq (LLM chat via `openai/gpt-oss-120b`, TTS via Orpheus for English), Azure AI Speech (TTS for Serbian, since Orpheus has no Serbian voice), Web Speech API (speech-to-text)
-*   **Database & Auth**: Supabase (Leaderboard, Documents library, User stats cloud sync, Email Authentication)
+*   **AI Integration**: Groq (LLM chat via `openai/gpt-oss-120b`, TTS via Orpheus for English) **or a built-in offline engine** that needs no account at all, Azure AI Speech (optional TTS for Serbian), Web Speech API (speech-to-text and browser voice fallback)
+*   **Database & Auth**: **No external service.** Accounts, per-user stats, the leaderboard and uploaded documents are stored locally by the Express backend (a JSON file plus an uploads folder). No Supabase, no sign-up, no database to configure.
 
 ---
 
@@ -41,9 +40,10 @@
 
 ### 1. Install Dependencies
 
-You can install all dependencies from the root directory:
+From the root directory:
 
 ```bash
+npm install
 npm run install:all
 ```
 
@@ -56,85 +56,35 @@ cd backend && npm install
 cd ../frontend && npm install
 ```
 
-### 2. Configure Environment Variables
+### 2. Configure Environment Variables (all optional)
 
-Create the following configuration files in their respective folders:
+The app runs with **zero configuration** — including the AI features, which fall back to a local engine when no key is set.
 
-#### 📁 `backend/.env`
+If you want real AI students, copy `backend/.env.example` to `backend/.env` and fill in what you need:
+
 ```env
 PORT=3001
-GROQ_API_KEY=your_groq_api_key
 
-# Serbian TTS only — Groq's Orpheus voice model has no Serbian voice
-AZURE_SPEECH_KEY=your_azure_speech_key
-AZURE_SPEECH_REGION=your_azure_speech_region
+# Optional — AI chat, exam grading, image-file lesson extraction, English TTS.
+# Free key: https://console.groq.com/keys
+GROQ_API_KEY=
 
-# Supabase Configurations — service role key (bypasses RLS), backend-only, never expose to the frontend
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+# Optional — Serbian TTS only. Without it, the browser's built-in voice is used.
+AZURE_SPEECH_KEY=
+AZURE_SPEECH_REGION=
 ```
 
-#### 📁 `frontend/.env.local`
-```env
-# Supabase Configurations
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
+> [!NOTE]
+> Nothing is required to play. Without `GROQ_API_KEY` every AI call is answered by the offline engine described below (student chat, professor lessons, exam questions, analytics report). With a key, the real Groq model takes over and the offline engine stays as a fallback if Groq is unreachable or out of quota.
 
-### 3. Set Up Supabase Database Tables
+### 3. No Database Setup Needed
 
-Execute the following SQL commands in your Supabase SQL Editor to create all required database schemas:
+There is no SQL to run. On first start the backend creates:
 
-```sql
--- 1. Leaderboard Table
-create table leaderboard (
-  id uuid default gen_random_uuid() primary key,
-  username text not null unique,
-  score integer not null default 0,
-  updated_at timestamptz default now()
-);
+*   `backend/data/db.json` — users (passwords hashed with scrypt), sessions, stats, leaderboard, document index
+*   `backend/data/uploads/` — documents uploaded through the API
 
--- 2. Documents Library Table
-create table documents (
-  id uuid default gen_random_uuid() primary key,
-  name text not null,
-  subject text default 'Opste',
-  storage_path text not null,
-  extracted_text text,
-  file_size integer,
-  created_at timestamptz default now()
-);
-
--- 3. User Statistics Table (Cloud Sync)
-create table user_stats (
-  user_id uuid primary key,
-  username text not null,
-  iq_points integer not null default 60,
-  student_level integer not null default 1,
-  unlocked_students text[] default array['marko'],
-  active_student_id text default 'marko',
-  history jsonb default '[]'::jsonb,
-  updated_at timestamptz default now()
-);
-```
-
-> [!IMPORTANT]
-> Make sure to enable the **Email Provider** in the Supabase Dashboard under **Authentication > Providers** to allow user logins.
-
-### 4. Setup Static Assets
-
-To ensure student avatars and backgrounds render correctly, place your files in the `frontend/public/assets/` directory using these exact names:
-
-*   **Login Screen Assets**:
-    *   `login-bg.jpg` — Background image of the school entrance.
-    *   `login-logo.png` — FEYNIT title logo.
-*   **Student Avatars**:
-    *   `student-marko.png` (Marko)
-    *   `student_stefan.png` (Stefan)
-    *   `student_jovana.png` (Jovana)
-    *   `student_viktor.png` (Viktor)
-    *   `student-vuk.png` (Prof. Vuk)
-    *   `student-soon.png` (Placeholder for coming-soon slots)
+Both are gitignored and can be deleted at any time to reset the app (that wipes accounts and progress).
 
 ---
 
@@ -149,6 +99,37 @@ npm run dev
 
 *   **Frontend Client**: http://localhost:5173
 *   **Backend Server**: http://localhost:3001
+*   **Health check**: http://localhost:3001/api/health
+
+To produce a production build that the Express server serves itself:
+
+```bash
+npm run build
+cd backend && NODE_ENV=production npm start
+# open http://localhost:3001
+```
+
+---
+
+## 🤖 How the AI Works Without a Key
+
+`backend/localAi.ts` is a deterministic local engine. It reads the same prompts the frontend would send to Groq and builds an answer from the lesson text and the lecture transcript:
+
+*   **Students (teaching mode)** — reply in their own voice (Marko, Jovana, Viktor, Prof. Vuk, Stefan), judge how complex the explanation was (long words, analogies, length) and emit a real `[CONFUSION: X]` score, so the meter, exam difficulty and grading all behave normally.
+*   **Professor (learning mode)** — walks through the loaded lesson two sentences at a time, answers a question by finding the matching sentence in the material, and adds the short `- ` bullet points that appear on the board.
+*   **Exam** — builds 8 multiple-choice questions (years/numbers and fill-in-the-blank terms) straight from the lesson text and transcript, with shuffled options.
+*   **Analytics** — scores the session from the transcript (analogies used, explanation length, jargon, comprehension checks) plus the final confusion level, and returns the same JSON shape the UI expects.
+
+Speech still works offline: English uses Groq's Orpheus when a key exists, otherwise the browser's `speechSynthesis` voice reads it; Serbian always uses the browser voice. Only image-to-text extraction requires `GROQ_API_KEY` (there is no local OCR) — PDFs and plain text work without any key.
+
+---
+
+## 🔐 How Auth Works
+
+*   Register with name, email and password — the account is created instantly, no email confirmation.
+*   Passwords are hashed with `scrypt` + a per-user salt; sessions are random 32-byte tokens valid for 30 days.
+*   "Zapamti me" decides whether the session survives closing the browser (localStorage) or not (sessionStorage).
+*   Progress (IQ, unlocked students, history) is saved to the account and mirrored into `localStorage` (`feynit_stats`) as a cache, so a dropped backend connection doesn't lose your place.
 
 ---
 
@@ -157,15 +138,17 @@ npm run dev
 ```
 feynit/
 ├── backend/
-│   ├── content/          # Cached local document uploads
-│   ├── server.ts         # Express server & AI endpoint proxies
+│   ├── content/          # Bundled lesson PDFs shown in the library
+│   ├── data/             # Local database + uploads (created at runtime, gitignored)
+│   ├── server.ts         # Express server, AI/TTS proxies, auth & data endpoints
+│   ├── store.ts          # Local JSON store (users, sessions, stats, leaderboard, documents)
 │   └── package.json
 ├── frontend/
 │   ├── public/assets/    # Visual backgrounds, avatars, and fonts
 │   ├── src/
 │   │   ├── components/   # Shared UI components (e.g. IQ Level Badge)
 │   │   ├── data/         # Mock data and student profiles (students.ts)
-│   │   ├── lib/          # AI client helper, translations, and Supabase client
+│   │   ├── lib/          # AI client helper, translations, and local API client
 │   │   ├── pages/        # Scene screens (Classroom, Store, Leaderboard, Analytics)
 │   │   ├── App.tsx       # Main router and state manager
 │   │   └── main.tsx

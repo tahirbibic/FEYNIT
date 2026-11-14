@@ -12,7 +12,7 @@ import { Store } from './pages/Store';
 import { STUDENTS } from './data/students';
 import { StudentClassroom } from './pages/StudentClassroom';
 import { LearningMode } from './pages/LearningMode';
-import { supabase } from './lib/supabase';
+import { api } from './lib/api';
 
 type Scene = 'login' | 'start' | 'classroom' | 'greenboard-menu' | 'store' | 'leaderboard' | 'teaching' | 'exam' | 'analytics' | 'student-classroom' | 'learning';
 
@@ -31,8 +31,9 @@ export interface SessionRecord {
 }
 
 export default function App() {
-  const [scene, setScene] = useState<Scene>('login');
-  const [username, setUsername] = useState('');
+  // A saved session starts straight on the menu — no login flash on reload.
+  const [scene, setScene] = useState<Scene>(() => (api.getStoredUser() ? 'start' : 'login'));
+  const [username, setUsername] = useState(() => api.getStoredUser()?.displayName ?? '');
   const [userId, setUserId] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<'professor' | 'student' | null>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,21 +48,25 @@ export default function App() {
   const [history, setHistory] = useState<SessionRecord[]>([]);
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) setScene('login');
-    });
-
     const saved = localStorage.getItem('feynit_stats');
     if (saved) {
-      const parsed = JSON.parse(saved);
-      setIqPoints(parsed.iqPoints ?? 60);
-      setStudentLevel(parsed.studentLevel ?? 1);
-      setUnlockedStudents(parsed.unlockedStudents ?? ['marko']);
-      setActiveStudentId(parsed.activeStudentId ?? 'marko');
-      setHistory(parsed.history ?? []);
+      try {
+        const parsed = JSON.parse(saved);
+        setIqPoints(parsed.iqPoints ?? 60);
+        setStudentLevel(parsed.studentLevel ?? 1);
+        setUnlockedStudents(parsed.unlockedStudents ?? ['marko']);
+        setActiveStudentId(parsed.activeStudentId ?? 'marko');
+        setHistory(parsed.history ?? []);
+      } catch {}
     }
 
-    return () => subscription.unsubscribe();
+    // Restore a saved local session (30 days) so a known account skips the login screen.
+    const storedUser = api.getStoredUser();
+    if (storedUser) void handleLoginSuccess(storedUser.displayName, storedUser.id);
+
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -72,20 +77,15 @@ export default function App() {
     if (userId && username) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = setTimeout(() => {
-        void (async () => {
-          try {
-            await supabase.from('user_stats').upsert({
-              user_id: userId,
-              username,
-              iq_points: iqPoints,
-              student_level: studentLevel,
-              unlocked_students: unlockedStudents,
-              active_student_id: activeStudentId,
-              history,
-              updated_at: new Date().toISOString(),
-            }, { onConflict: 'user_id' });
-          } catch {}
-        })();
+        void api.saveStats({
+          user_id: userId,
+          username,
+          iq_points: iqPoints,
+          student_level: studentLevel,
+          unlocked_students: unlockedStudents,
+          active_student_id: activeStudentId,
+          history,
+        }).catch(() => {});
       }, 1000);
     }
   }, [iqPoints, studentLevel, history, unlockedStudents, activeStudentId, userId]);
@@ -93,19 +93,30 @@ export default function App() {
   const handleLoginSuccess = async (name: string, uid: string) => {
     setUserId(uid);
 
-    const { data } = await supabase
-      .from('user_stats')
-      .select('*')
-      .eq('user_id', uid)
-      .single();
+    let stored: Awaited<ReturnType<typeof api.getStats>> = null;
+    try {
+      stored = await api.getStats(uid);
+    } catch (error: any) {
+      if (error?.status === 401) {
+        // Token expired or account removed — drop the dead session and ask again.
+        void api.signOut();
+        setUserId(null);
+        setScene('login');
+        return;
+      }
+      // Server unreachable right after login — keep whatever is in local storage.
+      setUsername(name);
+      setScene('start');
+      return;
+    }
 
     // Prefer the stored username (set during registration) over the auth fallback
-    const displayName = data?.username || name;
-    const currentIq = data?.iq_points ?? 60;
-    const currentLevel = data?.student_level ?? 1;
-    const currentUnlocked = data?.unlocked_students ?? ['marko'];
-    const currentActive = data?.active_student_id ?? 'marko';
-    const currentHistory = data?.history ?? [];
+    const displayName = stored?.username || name;
+    const currentIq = stored?.iq_points ?? 60;
+    const currentLevel = stored?.student_level ?? 1;
+    const currentUnlocked = stored?.unlocked_students?.length ? stored.unlocked_students : ['marko'];
+    const currentActive = stored?.active_student_id ?? 'marko';
+    const currentHistory = (stored?.history as SessionRecord[] | undefined) ?? [];
 
     setUsername(displayName);
     setIqPoints(currentIq);
@@ -114,8 +125,8 @@ export default function App() {
     setActiveStudentId(currentActive);
     setHistory(currentHistory);
 
-    // Always upsert on login — creates row for new users and keeps IQ in sync
-    void supabase.from('user_stats').upsert({
+    // Always save on login — creates the row for new users and keeps IQ in sync
+    void api.saveStats({
       user_id: uid,
       username: displayName,
       iq_points: currentIq,
@@ -123,8 +134,7 @@ export default function App() {
       unlocked_students: currentUnlocked,
       active_student_id: currentActive,
       history: currentHistory,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' });
+    }).catch(() => {});
 
     setScene('start');
   };

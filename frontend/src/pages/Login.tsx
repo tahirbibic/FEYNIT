@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { api } from '../lib/api';
 
 interface LoginProps {
   onLoginSuccess: (username: string, userId: string) => void;
@@ -13,34 +13,16 @@ export function Login({ onLoginSuccess }: LoginProps) {
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [registered, setRegistered] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      if (mode === 'register') {
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { data: { display_name: name } },
-        });
-        if (signUpError) throw signUpError;
-        if (signUpData.session && signUpData.user) {
-          const displayName = signUpData.user.user_metadata?.display_name || name;
-          onLoginSuccess(displayName, signUpData.user.id);
-        } else {
-          setRegistered(true);
-        }
-      } else {
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInError) throw signInError;
-        if (data.user) {
-          const displayName = data.user.user_metadata?.display_name || data.user.user_metadata?.full_name || data.user.user_metadata?.name || email.split('@')[0];
-          onLoginSuccess(displayName, data.user.id);
-        }
-      }
+      const user = mode === 'register'
+        ? await api.signUp(email, password, name, rememberMe)
+        : await api.signIn(email, password, rememberMe);
+      onLoginSuccess(user.displayName || email.split('@')[0], user.id);
     } catch (err: any) {
       setError(err.message || 'Greška pri prijavi.');
     }
@@ -50,7 +32,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
   const switchMode = (next: 'login' | 'register') => {
     setMode(next);
     setError('');
-    setRegistered(false);
   };
 
   const inputCls = 'absolute bg-transparent outline-none border-none text-base tracking-wide';
@@ -175,7 +156,7 @@ export function Login({ onLoginSuccess }: LoginProps) {
             </>
           )}
 
-          {mode === 'register' && !registered && (
+          {mode === 'register' && (
             <>
               {/* Ime */}
               <input
@@ -239,23 +220,6 @@ export function Login({ onLoginSuccess }: LoginProps) {
                 {loading ? '...' : 'Registruj se'}
               </span>
             </>
-          )}
-
-          {mode === 'register' && registered && (
-            <div
-              className="absolute flex flex-col items-center justify-center text-center gap-2"
-              style={{ left: '16%', top: '30%', width: '67.7%', height: '38%' }}
-            >
-              <p className="text-green-300 font-bold leading-tight">POTVRDI EMAIL!</p>
-              <p className="text-white/70 text-xs leading-tight">Link poslat na<br />{email}</p>
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="mt-2 px-3 py-1 bg-green-700/80 text-white text-xs border border-green-500"
-              >
-                PRIJAVI SE
-              </button>
-            </div>
           )}
         </form>
 

@@ -116,7 +116,7 @@ export function Classroom({ onBack, onGoToGreenboard, onHandOutExam, lessonText,
       setTimeout(() => setShowSuccess(false), 3000);
     } catch (error) {
       console.error("Greška pri ekstrakciji:", error);
-      alert("Došlo je do greške pri čitanju fajla.");
+      alert(error instanceof Error && error.message ? error.message : "Došlo je do greške pri čitanju fajla.");
     }
 
     setIsExtracting(false);

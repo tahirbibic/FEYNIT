@@ -91,7 +91,7 @@ export function StudentClassroom({ onBack, onStartLearning, lessonText, setLesso
       }
     } catch (error) {
       console.error(error);
-      alert("Greška pri čitanju fajla.");
+      alert(error instanceof Error && error.message ? error.message : "Greška pri čitanju fajla.");
     }
     setIsExtracting(false);
     if (fileInputRef.current) fileInputRef.current.value = '';

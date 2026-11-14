@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../lib/language';
-import { supabase } from '../lib/supabase';
+import { api } from '../lib/api';
 
 interface LeaderboardEntry {
   name: string;
@@ -23,50 +23,37 @@ const ROW_CENTERS = [31, 43, 55.5, 68.2, 80.5];
 const BACK_BUTTON_TOP = 91;
 const TITLE_TOP = 16;
 
-// TEMP: flip to false to go back to real Supabase data. True fills the board with
-// varied fake accounts (long name, short name, etc.) purely to sanity-check that
-// row/back-button positions and text sizing hold up — remove once confirmed.
-const DEBUG_USE_DUMMY_DATA = true;
-const DUMMY_ENTRIES: LeaderboardEntry[] = [
-  { name: 'Aleksandar Jovanović', score: 245 },
-  { name: 'Milica', score: 198 },
-  { name: 'TeamRocket99', score: 174, isMe: true },
-  { name: 'Bob', score: 150 },
-  { name: 'X', score: 132 },
-];
-
 export function Leaderboard({ onBack, iqPoints, username }: LeaderboardProps) {
   const { t } = useLanguage();
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
 
   useEffect(() => {
-    if (DEBUG_USE_DUMMY_DATA) {
-      setEntries(DUMMY_ENTRIES);
-      return;
-    }
+    let cancelled = false;
+
     (async () => {
-      const { data } = await supabase
-        .from('user_stats')
-        .select('username, iq_points')
-        .order('iq_points', { ascending: false })
-        .limit(50);
+      let rows: LeaderboardEntry[] = [];
+      try {
+        const data = await api.getTopUsers(50);
+        rows = data.map(d => ({
+          name: d.username,
+          score: d.iq_points,
+          isMe: d.username === username,
+        }));
+      } catch {
+        rows = [];
+      }
+      if (cancelled) return;
 
-      const rows: LeaderboardEntry[] = Array.isArray(data)
-        ? data.map(d => ({
-            name: d.username,
-            score: d.iq_points,
-            isMe: d.username === username,
-          }))
-        : [];
-
-      // If current user isn't in DB yet (first session), inject their entry
-      if (!rows.some(r => r.name === username)) {
-        rows.push({ name: username || 'Ti', score: iqPoints, isMe: true });
+      // If current user isn't saved yet (first session), inject their entry
+      if (username && !rows.some(r => r.name === username)) {
+        rows.push({ name: username, score: iqPoints, isMe: true });
         rows.sort((a, b) => b.score - a.score);
       }
 
       setEntries(rows.slice(0, 5));
     })();
+
+    return () => { cancelled = true; };
   }, [username, iqPoints]);
 
   return (
