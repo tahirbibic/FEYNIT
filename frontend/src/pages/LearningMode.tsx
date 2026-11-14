@@ -42,12 +42,9 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     const cleanedText = text.replace(/\[.*?\]/g, '').trim();
     if (!cleanedText) { setTeacherState('neutral'); return; }
 
-    // Text is on screen now — "talking" regardless of whether audio actually plays.
     setTeacherState('talking');
 
     if (isMutedRef.current || lang === 'sr') {
-      // No TTS voice for this mode in Serbian, or muted — hold "talking" briefly for the
-      // text to register, then rest.
       setTimeout(() => setTeacherState('neutral'), 2000);
       return;
     }
@@ -238,7 +235,7 @@ PRAVILA ZA PROFESORA:
       setMessages(prev => [...prev, { sender: 'teacher', text }]);
       const newBullets = extractBullets(text);
       if (newBullets.length > 0) setLectureBullets(prev => [...prev, ...newBullets]);
-      speak(text); // switches to "talking" while the response is shown/spoken
+      speak(text);
     } catch (err) {
       console.error(err);
       setMessages(prev => [...prev, { sender: 'teacher', text: "Oprosti, zamislio sam se. Možeš li ponoviti?" }]);
@@ -249,12 +246,10 @@ PRAVILA ZA PROFESORA:
 
   return (
     <div className="w-full h-full bg-black flex overflow-hidden relative font-sans">
-      {/* Background — fills the entire screen */}
       <div className="absolute inset-0 z-0">
         <img src="/assets/teaching_bg.png" alt="" className="w-full h-full object-cover" />
       </div>
 
-      {/* Professor — overlaid on the left side, state-driven, no background of its own */}
       <div className="absolute inset-y-0 left-0 z-[1] flex items-end pointer-events-none">
         <AnimatePresence mode="wait">
           <motion.img

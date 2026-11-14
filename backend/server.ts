@@ -17,8 +17,6 @@ dotenv.config({ path: path.join(__dirname, ".env") });
 
 const CONTENT_DIR = path.join(__dirname, "content");
 
-// Groq's hosted open-weight GPT-OSS model. The "openai/" prefix is just that model's
-// name on Groq's model catalog — this call goes to Groq's API, never OpenAI's.
 const MODEL = "openai/gpt-oss-120b";
 const TTS_MODEL = "canopylabs/orpheus-v1-english";
 
@@ -38,7 +36,6 @@ if (groqClient) {
   });
 }
 
-// Backend uses the service role key (bypasses RLS) — never expose this key to the frontend.
 const supabase =
   process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
     ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -89,16 +86,12 @@ function toGroqParams(generationConfig: any): Record<string, any> {
   return p;
 }
 
-// Strip HTML tags and control/non-printable characters, and cap length, on any
-// free-text field a user submits before it's stored or echoed back by the API.
-// React already escapes everything it renders, but this keeps the stored data
-// itself clean regardless of where else it might end up (emails, logs, exports...).
 function sanitizeText(input: unknown, maxLen = 200): string {
   if (typeof input !== "string") return "";
   let noControlChars = "";
   for (let i = 0; i < input.length; i++) {
     const code = input.charCodeAt(i);
-    if (code < 32 || code === 127) continue; // skip control/non-printable characters
+    if (code < 32 || code === 127) continue;
     noControlChars += input[i];
   }
   return noControlChars
@@ -107,8 +100,7 @@ function sanitizeText(input: unknown, maxLen = 200): string {
     .slice(0, maxLen);
 }
 
-// Every upload is checked against both of these before it's processed or stored.
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15MB — generous for a lesson PDF, not for abuse
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const PDF_MAGIC = Buffer.from("%PDF");
 
 function isPdfBuffer(buffer: Buffer): boolean {
@@ -172,8 +164,6 @@ app.post("/api/ai/generate", async (req, res) => {
   }
 });
 
-// Maps the app's voice IDs (used in students.ts) → Groq Orpheus voice names.
-// Orpheus TTS is English-only. Serbian is routed to Azure Speech instead (see azureTTS below).
 const ORPHEUS_VOICE_MAP: Record<string, string> = {
   nova:           "hannah", // soft female      (Marko)
   echo:           "troy",   // deep male        (Stefan)
@@ -183,7 +173,6 @@ const ORPHEUS_VOICE_MAP: Record<string, string> = {
   "professor-en": "troy",
 };
 
-// Azure AI Speech only offers one Serbian neural voice, so every character shares it.
 const AZURE_SR_VOICE = "sr-RS-SreckoNeural";
 
 function truncateAtSentence(text: string, maxChars = 600): string {
@@ -228,7 +217,6 @@ app.post("/api/tts", async (req, res) => {
   if (!text) return res.status(400).json({ error: "Missing text." });
   const input = truncateAtSentence(text);
 
-  // Serbian → Azure Speech (Groq/Orpheus has no Serbian voice).
   if (lang === "sr") {
     if (!process.env.AZURE_SPEECH_KEY || !process.env.AZURE_SPEECH_REGION) {
       return res.status(501).json({ error: "No Serbian TTS service configured. Add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION to .env" });
@@ -242,7 +230,6 @@ app.post("/api/tts", async (req, res) => {
     }
   }
 
-  // English → Groq Orpheus.
   if (!groqClient) {
     return res.status(501).json({ error: "No TTS service configured. Add GROQ_API_KEY to .env" });
   }
@@ -365,9 +352,6 @@ app.post("/api/documents/upload", async (req, res) => {
     return res.status(400).json({ error: "Nedostaju podaci." });
   }
 
-  // Only PDFs are accepted here — checked by declared type AND by the file's own
-  // magic bytes, so a mislabeled/renamed file can't slip through. The client's
-  // declared mimeType is never trusted for what actually gets stored (see below).
   if (mimeType !== "application/pdf") {
     return res.status(400).json({ error: "Samo PDF fajlovi su dozvoljeni." });
   }
@@ -389,10 +373,6 @@ app.post("/api/documents/upload", async (req, res) => {
   try {
     const extractedText = await extractPdfText(fileBuffer);
     const storagePath = `${Date.now()}_${name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    // Storage is Supabase's object storage bucket — never the backend's own filesystem
-    // and never served as a static/executable path, so uploaded content can't be
-    // executed regardless of what's inside it. contentType is hardcoded here (not the
-    // client-supplied mimeType) since we've already verified this is a PDF.
     const { error: uploadError } = await supabase.storage
       .from("documents")
       .upload(storagePath, fileBuffer, { contentType: "application/pdf" });

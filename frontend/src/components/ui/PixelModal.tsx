@@ -2,11 +2,6 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { PixelButton } from './Pixel';
 
-/**
- * The one full-screen modal shell used everywhere in the app (lesson folder, teaching
- * material picker, etc.) — same parchment panel, same tab bar, same close button, in
- * every place it's used. Only the content inside differs per screen.
- */
 
 export interface PixelModalTab {
   id: string;

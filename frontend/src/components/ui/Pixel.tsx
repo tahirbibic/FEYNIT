@@ -1,15 +1,5 @@
 import React from 'react';
 
-/**
- * Shared pixel-art UI primitives.
- *
- * These are the only building blocks the redesigned interface layer should use for
- * buttons, panels, badges and progress bars — chunky borders, flat colors, hard
- * offset shadows, a pressed state on click. No gradients, no blur, no soft rounding.
- *
- * Existing background art / illustrations are untouched — these components sit on
- * top of them, they never replace them.
- */
 
 type Variant = 'primary' | 'secondary' | 'wood' | 'danger' | 'ghost';
 type Size = 'sm' | 'md' | 'lg' | 'icon';
@@ -32,7 +22,7 @@ const SIZE_STYLES: Record<Size, string> = {
 interface PixelButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
-  active?: boolean; // toggled/pressed-in state (e.g. mic recording, mute on)
+  active?: boolean;
 }
 
 export const PixelButton = React.forwardRef<HTMLButtonElement, PixelButtonProps>(
@@ -132,7 +122,7 @@ export function PixelBadge({ children, tone = 'neutral', className = '' }: Pixel
 }
 
 interface PixelProgressBarProps {
-  value: number; // 0-100
+  value: number;
   max?: number;
   segments?: number;
   colorFor?: (value: number) => string;
@@ -162,7 +152,6 @@ export function PixelProgressBar({ value, max = 100, segments = 10, colorFor = d
   );
 }
 
-// Chunky pixel-block loading indicator — replaces spinning circles everywhere.
 export function PixelLoader({ label }: { label?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-4">

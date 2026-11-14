@@ -9,7 +9,6 @@ export interface TrendPoint {
 interface PixelTrendChartProps {
   data: TrendPoint[];
   ariaLabel?: string;
-  /** 'dark' for a navy/board background, 'paper' for a cream report-card background. */
   theme?: 'dark' | 'paper';
 }
 
@@ -73,7 +72,6 @@ export function PixelTrendChart({ data, ariaLabel, theme = 'dark' }: PixelTrendC
               onMouseLeave={() => setHover(null)}
               style={{ cursor: 'pointer' }}
             >
-              {/* full-height hit area so hovering near a short bar still works */}
               <rect x={PAD_L + i * slot} y={PAD_T} width={slot} height={PLOT_H} fill="transparent" />
               <rect
                 x={x}

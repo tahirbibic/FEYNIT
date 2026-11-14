@@ -2,7 +2,6 @@ export type Lang = 'en' | 'sr';
 
 export const translations = {
   sr: {
-    // Common
     back: 'NAZAD',
     saveAndGo: 'SAČUVAJ I KRENI',
     library: 'BIBLIOTEKA',
@@ -10,7 +9,6 @@ export const translations = {
     load: 'UČITAJ',
     uploadPdf: 'OTPREMI PDF',
 
-    // IQ Levels
     iqLevelLabel: 'NIVO IQ:',
     iqBeginner: 'POČETNIK',
     iqReasonable: 'RAZUMAN',
@@ -19,7 +17,6 @@ export const translations = {
     iqExtreme: 'EKSTREMAN',
     iqMystery: 'MISTERIJA',
 
-    // StartMenu
     enterAsProfessor: 'UĐI KAO PROFESOR',
     professorTitle: 'PROFESOR',
     professorSubtext: 'UKOLIKO ŽELIŠ DA USAVRŠIŠ ZNANJE, NASTAVI',
@@ -36,7 +33,6 @@ export const translations = {
     boardLeaderboardTitle: 'Top Lista',
     boardLeaderboardDesc: 'Uporedi se sa ostalim korisnicima ove aplikacije!',
 
-    // Classroom
     lessonAdded: 'LEKCIJA USPEŠNO DODATA!',
     newLesson: 'NOVA LEKCIJA',
     historyTab: 'ISTORIJA',
@@ -67,12 +63,10 @@ export const translations = {
     goBack: 'Vrati se nazad',
     goToBoard: 'Idi na tablu',
 
-    // GreenboardMenu
     backToDesk: 'Nazad do klupe',
     handOutExams: 'Podeli testove',
     teachLessonBtn: 'Predaj lekciju',
 
-    // StudentClassroom
     clickToSetMaterial: 'KLIKNI DA POSTAVIŠ MATERIJAL',
     teachMe: 'NAUČI ME',
     journalContent: 'SADRŽAJ DNEVNIKA',
@@ -91,7 +85,6 @@ export const translations = {
     analyzing: 'ANALIZIRAM...',
     uploadPdfImage: 'OTPREMI PDF / SLIKU',
 
-    // TeachingMode
     endLecture: 'Završi Predavanje',
     studentVoiceOn: 'Učenik: UKL.',
     studentVoiceOff: 'Učenik: ISKL.',
@@ -101,7 +94,6 @@ export const translations = {
     listeningPlaceholder: 'Slušam...',
     teachLessonPlaceholder: 'Predaj lekciju...',
 
-    // ExamMode
     generatingTest: 'AI Sastavlja Test na osnovu lekcije...',
     studentFillingTest: 'Učenik popunjava test...',
     studentStatusPrefix: 'Status studenta: Nivo',
@@ -111,7 +103,6 @@ export const translations = {
     iqEarnedLabel: 'Zaradjeni IQ Poeni: +',
     finishTest: 'Završi test',
 
-    // Analytics
     lectureAnalytics: 'ANALITIKA PREDAVANJA',
     analyticsSubtitle: 'Pregled tvog učinka i napretka',
     writingReport: 'AI PIŠE IZVEŠTAJ...',
@@ -133,23 +124,19 @@ export const translations = {
     thisSession: 'OVA SESIJA',
     performanceBreakdown: 'ANALIZA UČINKA',
 
-    // LearningMode
     exit: 'IZAĐI',
     askProfessor: 'Pitaj profesora nešto...',
     askProfessorNoMic: 'Pitaj profesora nešto...',
 
-    // Store
     isNowYourStudent: 'JE SADA TVOJ STUDENT!',
     priceLabel: 'CENA:',
     activeStudent: '✓ AKTUELAN',
     purchasedStudent: 'KUPLJEN',
     unequipStudent: 'UKLONI',
 
-    // AI language tag (used in system prompts)
     aiLanguage: 'SRPSKOM',
   },
   en: {
-    // Common
     back: 'BACK',
     saveAndGo: 'SAVE AND GO',
     library: 'LIBRARY',
@@ -157,7 +144,6 @@ export const translations = {
     load: 'LOAD',
     uploadPdf: 'UPLOAD PDF',
 
-    // IQ Levels
     iqLevelLabel: 'IQ LEVEL:',
     iqBeginner: 'BEGINNER',
     iqReasonable: 'REASONABLE',
@@ -166,7 +152,6 @@ export const translations = {
     iqExtreme: 'EXTREME',
     iqMystery: 'MYSTERY',
 
-    // StartMenu
     enterAsProfessor: 'ENTER AS PROFESSOR',
     professorTitle: 'PROFESSOR',
     professorSubtext: 'IF YOU WANT TO DEEPEN YOUR KNOWLEDGE, CONTINUE',
@@ -183,7 +168,6 @@ export const translations = {
     boardLeaderboardTitle: 'Leaderboard',
     boardLeaderboardDesc: 'Compare yourself with the other users of this app!',
 
-    // Classroom
     lessonAdded: 'LESSON ADDED SUCCESSFULLY!',
     newLesson: 'NEW LESSON',
     historyTab: 'HISTORY',
@@ -214,12 +198,10 @@ export const translations = {
     goBack: 'Go Back',
     goToBoard: 'Go to Board',
 
-    // GreenboardMenu
     backToDesk: 'Back to Desk',
     handOutExams: 'Hand Out Exams',
     teachLessonBtn: 'Teach Lesson',
 
-    // StudentClassroom
     clickToSetMaterial: 'CLICK TO SET MATERIAL',
     teachMe: 'TEACH ME',
     journalContent: 'JOURNAL CONTENT',
@@ -238,7 +220,6 @@ export const translations = {
     analyzing: 'ANALYZING...',
     uploadPdfImage: 'UPLOAD PDF / IMAGE',
 
-    // TeachingMode
     endLecture: 'End Lecture',
     studentVoiceOn: 'Student: ON',
     studentVoiceOff: 'Student: OFF',
@@ -248,7 +229,6 @@ export const translations = {
     listeningPlaceholder: 'Listening...',
     teachLessonPlaceholder: 'Teach the lesson...',
 
-    // ExamMode
     generatingTest: 'AI is generating a test based on the lesson...',
     studentFillingTest: 'Student is filling out the test...',
     studentStatusPrefix: 'Student status: Level',
@@ -258,7 +238,6 @@ export const translations = {
     iqEarnedLabel: 'Earned IQ Points: +',
     finishTest: 'Finish Test',
 
-    // Analytics
     lectureAnalytics: 'LECTURE ANALYTICS',
     analyticsSubtitle: 'Overview of your performance and progress',
     writingReport: 'AI IS WRITING REPORT...',
@@ -280,19 +259,16 @@ export const translations = {
     thisSession: 'THIS SESSION',
     performanceBreakdown: 'PERFORMANCE BREAKDOWN',
 
-    // LearningMode
     exit: 'EXIT',
     askProfessor: 'Ask the professor something...',
     askProfessorNoMic: 'Ask the professor something... (microphone not available)',
 
-    // Store
     isNowYourStudent: 'IS NOW YOUR STUDENT!',
     priceLabel: 'PRICE:',
     activeStudent: '✓ ACTIVE',
     purchasedStudent: 'PURCHASED',
     unequipStudent: 'REMOVE',
 
-    // AI language tag (used in system prompts)
     aiLanguage: 'ENGLISH',
   },
 } as const;

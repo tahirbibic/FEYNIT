@@ -99,7 +99,6 @@ export default function App() {
       .eq('user_id', uid)
       .single();
 
-    // Prefer the stored username (set during registration) over the auth fallback
     const displayName = data?.username || name;
     const currentIq = data?.iq_points ?? 60;
     const currentLevel = data?.student_level ?? 1;
@@ -114,7 +113,6 @@ export default function App() {
     setActiveStudentId(currentActive);
     setHistory(currentHistory);
 
-    // Always upsert on login — creates row for new users and keeps IQ in sync
     void supabase.from('user_stats').upsert({
       user_id: uid,
       username: displayName,

@@ -8,7 +8,6 @@ interface GreenboardMenuProps {
   onTest: () => void;
 }
 
-// Cream/gold pixel-outline text, for labels sitting on dark wood/background hotspots.
 const PIXEL_LABEL_SHADOW = '-1px -1px 0 #3d2b1f, 1px -1px 0 #3d2b1f, -1px 1px 0 #3d2b1f, 1px 1px 0 #3d2b1f, 0 2px 3px rgba(0,0,0,0.6)';
 
 export function GreenboardMenu({ onBack, onTeach, onTest }: GreenboardMenuProps) {

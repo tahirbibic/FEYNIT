@@ -255,17 +255,14 @@ Pravila ponašanja:
 
   const confusionColor = confusion < 30 ? '#4ade80' : confusion < 70 ? '#facc15' : '#ef4444';
   const imageKey = activeStudent.imageKey ?? activeStudent.id;
-  // 'thinking'/'talking' come from studentState; otherwise show confused above 50% confusion, idle below.
   const imageState = studentState === 'talking' ? 'talking' : studentState === 'thinking' ? 'thinking' : confusion > 50 ? 'confused' : 'idle';
 
   return (
     <div className="absolute inset-0 w-full h-full overflow-hidden font-sans">
-      {/* Classroom scene */}
       <div className="absolute inset-0 z-0">
         <img src="/assets/classroom_bg.png" alt="Classroom" className="w-full h-full object-cover" />
       </div>
 
-      {/* Character portrait, state-driven — layered on top of the classroom background */}
       <div className="absolute inset-0 z-[1] flex items-end justify-center pointer-events-none">
         <AnimatePresence mode="wait">
           <motion.img

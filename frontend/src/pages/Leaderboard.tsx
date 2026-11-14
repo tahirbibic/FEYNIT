@@ -15,18 +15,11 @@ interface LeaderboardProps {
   username: string;
 }
 
-// leaderboard.png is a tall 1145x1374 board with rank numbers 1-5 already drawn on it,
-// so rows only need name + score. Percentages below are estimated from the artwork
-// (no pixel-perfect measurement tool available) — re-check against the real render and
-// nudge if a row's text doesn't sit on its plank.
 const ROW_CENTERS = [31, 43, 55.5, 68.2, 80.5];
 const BACK_BUTTON_TOP = 91;
 const TITLE_TOP = 16;
 
-// TEMP: flip to false to go back to real Supabase data. True fills the board with
-// varied fake accounts (long name, short name, etc.) purely to sanity-check that
-// row/back-button positions and text sizing hold up — remove once confirmed.
-const DEBUG_USE_DUMMY_DATA = true;
+const DEBUG_USE_DUMMY_DATA = false;
 const DUMMY_ENTRIES: LeaderboardEntry[] = [
   { name: 'Aleksandar Jovanović', score: 245 },
   { name: 'Milica', score: 198 },
@@ -59,7 +52,6 @@ export function Leaderboard({ onBack, iqPoints, username }: LeaderboardProps) {
           }))
         : [];
 
-      // If current user isn't in DB yet (first session), inject their entry
       if (!rows.some(r => r.name === username)) {
         rows.push({ name: username || 'Ti', score: iqPoints, isMe: true });
         rows.sort((a, b) => b.score - a.score);
@@ -83,9 +75,6 @@ export function Leaderboard({ onBack, iqPoints, username }: LeaderboardProps) {
         style={{ pointerEvents: 'none' }}
       />
 
-      {/* Portrait board — shown via object-contain (not cover) so it isn't cropped
-          inside the 16:9 stage. Percentages inside are relative to this box, which
-          matches the image's own aspect ratio exactly. */}
       <div className="relative z-10 h-[92%]" style={{ aspectRatio: '1145 / 1374' }}>
         <img
           src="/assets/leaderboard.png"
