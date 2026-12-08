@@ -5,6 +5,11 @@ interface LoginProps {
   onLoginSuccess: (username: string, userId: string) => void;
 }
 
+const DEMO_CREDENTIALS = {
+  email: 'demo@feynit.app',
+  password: 'demo123',
+};
+
 export function Login({ onLoginSuccess }: LoginProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
@@ -25,6 +30,18 @@ export function Login({ onLoginSuccess }: LoginProps) {
       onLoginSuccess(user.displayName || email.split('@')[0], user.id);
     } catch (err: any) {
       setError(err.message || 'Greška pri prijavi.');
+    }
+    setLoading(false);
+  };
+
+  const handleDemoLogin = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const user = await api.signIn(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password, true);
+      onLoginSuccess(user.displayName || DEMO_CREDENTIALS.email.split('@')[0], user.id);
+    } catch (err: any) {
+      setError(err.message || 'Demo nalog nije pronađen. Pokrenite seed skriptu na backendu.');
     }
     setLoading(false);
   };
@@ -216,6 +233,19 @@ export function Login({ onLoginSuccess }: LoginProps) {
             {error}
           </p>
         )}
+
+        {/* Demo Login Button - Hidden but accessible for judges */}
+        <button
+          type="button"
+          onClick={handleDemoLogin}
+          disabled={loading}
+          className="absolute bottom-[8%] left-1/2 -translate-x-1/2 z-20 px-4 py-2 text-xs font-bold uppercase text-yellow-300 bg-black/50 border border-yellow-400/30 rounded hover:bg-yellow-400/20 hover:border-yellow-400/50 transition-all opacity-0 hover:opacity-100 focus:opacity-100 pointer-events-none hover:pointer-events-auto focus:pointer-events-auto"
+          style={{ transform: 'translateX(-50%) scale(0.85)' }}
+          title="Demo login za sudije (klikni ovde)"
+          aria-label="Demo login za sudije"
+        >
+          {loading ? '...' : '🎮 Demo Uloguj Se'}
+        </button>
       </div>
     </div>
   );

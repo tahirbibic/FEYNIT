@@ -407,8 +407,9 @@ function buildProfessorReply(
 
   const source = body;
   const terms = collectTerms(source, 3);
+  // "Ključni pojam: X" stays grammatical whatever case the term came in as.
   const bullets = terms.slice(0, 2).map(term =>
-    lang === "sr" ? `- ${term} je ključni pojam` : `- ${term} is a key term`
+    lang === "sr" ? `- Ključni pojam: ${term}` : `- Key term: ${term}`
   );
   if (bullets.length === 0) {
     bullets.push(`- ${firstWords(source, 5)}`);

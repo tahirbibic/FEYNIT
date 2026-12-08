@@ -1,0 +1,24 @@
+# Render Blueprint for FEYNIT Backend
+# Connect this repo to Render and it will auto-detect this file
+
+services:
+  - type: web
+    name: feynit-backend
+    runtime: node
+    plan: free
+    region: frankfurt  # or oregon, singapore, etc.
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"  # Render uses PORT env var
+      # Add these in Render dashboard (Environment > Environment Variables):
+      # - GROQ_API_KEY (your key)
+      # - GEMINI_API_KEY (your key)
+      # - GEMINI_TTS_MODEL (optional, default: gemini-3.8-flash-lite-tts)
+      # - AZURE_SPEECH_KEY (optional)
+      # - AZURE_SPEECH_REGION (optional)
+    autoDeploy: true

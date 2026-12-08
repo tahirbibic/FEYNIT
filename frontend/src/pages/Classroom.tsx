@@ -273,20 +273,20 @@ export function Classroom({ onBack, onGoToGreenboard, onHandOutExam, lessonText,
                               <span className="text-xl">{t('loadingLibrary')}</span>
                             </div>
                           ) : (
-                            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3">
+                            <div className="flex-1 min-h-0 overflow-y-auto pr-2 custom-scrollbar space-y-3">
                               {contentPdfs.map((pdf) => (
                                 <div
                                   key={pdf.filename}
                                   className="bg-[#f9f2e3] border-4 border-[#c2964e] p-5 flex items-center justify-between hover:border-[#8b5a33] transition-all"
                                 >
-                                  <div className="flex items-center gap-3">
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <FileText size={24} className="text-[#c2964e] shrink-0" />
-                                    <span className="text-xl font-bold">{pdf.name}</span>
+                                    <span className="text-base md:text-xl font-bold truncate">{pdf.name}</span>
                                   </div>
                                   <button
                                     onClick={() => handleLoadPreset(pdf)}
                                     disabled={!!presetLoading}
-                                    className="px-6 py-2.5 bg-[#4ade80] text-black font-silkscreen border-4 border-[#166534] shadow-[4px_4px_0_#166534] hover:bg-[#22c55e] active:shadow-none active:translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                    className="px-4 md:px-6 py-2.5 bg-[#4ade80] text-black font-silkscreen border-4 border-[#166534] shadow-[4px_4px_0_#166534] hover:bg-[#22c55e] active:shadow-none active:translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0 whitespace-nowrap ml-3"
                                   >
                                     {presetLoading === pdf.filename ? (
                                       <><Loader2 size={14} className="animate-spin" /> {t('loadingItem')}</>

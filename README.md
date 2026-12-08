@@ -5,7 +5,8 @@
 [![Vite](https://img.shields.io/badge/Vite-6-purple.svg?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 [![Express](https://img.shields.io/badge/Express-4-lightgrey.svg?logo=express&logoColor=white)](https://expressjs.com)
-[![Groq](https://img.shields.io/badge/Groq-LLM_%26_TTS-orange.svg?logoColor=white)](https://groq.com)
+[![Groq](https://img.shields.io/badge/Groq-LLM-orange.svg?logoColor=white)](https://groq.com)
+[![Gemini](https://img.shields.io/badge/Gemini-TTS-blue.svg?logo=google&logoColor=white)](https://ai.google.dev)
 
 **FEYNIT** is an interactive, gamified learning application designed around the **Feynman Technique** ("Explain it like I'm five"). By acting as a teacher and explaining complex topics to AI-powered students with distinct personalities, users deepen their own understanding. The game rewards clarity, penalizes jargon, and tests the student's absorption of the material via AI-generated exams.
 
@@ -20,7 +21,7 @@
     *   *Jovana* (Medium) — Connects material to art, colors, and metaphors.
     *   *Viktor* (Hard) — Demands mathematical precision and rigorous logic.
     *   *Vuk* (Extreme) — Arogant genius who rejects non-academic explanations.
-*   **Speech Recognition & Synthesis (STT/TTS)**: Talk to your students using real-time speech-to-text, and listen to their synthesized voice responses.
+*   **Speech Recognition & Synthesis (STT/TTS)**: Talk to your students using real-time speech-to-text, and listen to their synthesized voice responses — every character has its own Gemini voice, in Serbian and English.
 *   **Automated Evaluation & Exams**: Administer custom multiple-choice exams. The AI student answers based on how well you explained the topic.
 *   **Pedagogical Analytics**: Get immediate, detailed feedback on your teaching style (what went well, what needs improvement, and your final pedagogical score).
 *   **Interactive Store & Leaderboard**: Earn IQ points from successful lectures, unlock new students in the shop, and compete for the top ranking.
@@ -31,7 +32,7 @@
 
 *   **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, Motion (Framer Motion)
 *   **Backend**: Express 4, Node.js, TSX (TypeScript execution)
-*   **AI Integration**: Groq (LLM chat via `openai/gpt-oss-120b`, TTS via Orpheus for English) **or a built-in offline engine** that needs no account at all, Azure AI Speech (optional TTS for Serbian), Web Speech API (speech-to-text and browser voice fallback)
+*   **AI Integration**: Groq (LLM chat via `openai/gpt-oss-120b`) **or a built-in offline engine** that needs no account at all; Gemini TTS for character voices (Serbian and English), Azure AI Speech as an optional Serbian fallback, Web Speech API (speech-to-text and browser voice fallback)
 *   **Database & Auth**: **No external service.** Accounts, per-user stats, the leaderboard and uploaded documents are stored locally by the Express backend (a JSON file plus an uploads folder). No Supabase, no sign-up, no database to configure.
 
 ---
@@ -65,11 +66,16 @@ If you want real AI students, copy `backend/.env.example` to `backend/.env` and 
 ```env
 PORT=3001
 
-# Optional — AI chat, exam grading, image-file lesson extraction, English TTS.
+# Optional — AI chat, exam grading, professor/student personas.
 # Free key: https://console.groq.com/keys
 GROQ_API_KEY=
 
-# Optional — Serbian TTS only. Without it, the browser's built-in voice is used.
+# Optional (recommended) — character voices for Serbian and English.
+# Free key: https://aistudio.google.com/apikey
+GEMINI_API_KEY=
+GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
+
+# Optional — Serbian TTS only, used when Gemini is not configured.
 AZURE_SPEECH_KEY=
 AZURE_SPEECH_REGION=
 ```
@@ -120,7 +126,19 @@ cd backend && NODE_ENV=production npm start
 *   **Exam** — builds 8 multiple-choice questions (years/numbers and fill-in-the-blank terms) straight from the lesson text and transcript, with shuffled options.
 *   **Analytics** — scores the session from the transcript (analogies used, explanation length, jargon, comprehension checks) plus the final confusion level, and returns the same JSON shape the UI expects.
 
-Speech still works offline: English uses Groq's Orpheus when a key exists, otherwise the browser's `speechSynthesis` voice reads it; Serbian always uses the browser voice. Only image-to-text extraction requires `GROQ_API_KEY` (there is no local OCR) — PDFs and plain text work without any key.
+## 🎙️ Voices
+
+When `GEMINI_API_KEY` is set, each character speaks with its own Gemini voice in both Serbian and English:
+
+| Role | Voice | Character |
+| --- | --- | --- |
+| Professor | Sadaltager | warm, clear teacher |
+| Marko | Puck | curious, cheerful |
+| Jovana | Leda | warm, artistic |
+| Viktor | Iapetus | precise, serious |
+| Prof. Vuk | Orus | confident, slightly arrogant |
+
+Gemini's free tier for TTS is only **10 requests per day per model**, which runs out after a few lines of a lesson. So the backend caches every generated line and, once Gemini is spent, falls back to the free Google Translate voice (no key, Serbian and English, ~0.5 s per sentence). Speech is streamed sentence by sentence (`POST /api/tts/stream`), so the professor and the students start talking well under a second after the reply is ready. Each character keeps a distinct voice: with Gemini it is the voice from the table above, with the free fallback a small pitch shift per character. Reading text out of images is not supported by the Groq text models — upload a PDF or paste the text instead.
 
 ---
 

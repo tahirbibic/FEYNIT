@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import Groq from "groq-sdk";
 import { createRequire } from "module";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import { DATA_DIR } from "./store";
 import {
   addDocument,
   createSession,
@@ -131,18 +132,30 @@ function isPdfBuffer(buffer: Buffer): boolean {
   return buffer.length > PDF_MAGIC.length && buffer.subarray(0, PDF_MAGIC.length).equals(PDF_MAGIC);
 }
 
+// pdf.js needs its own font tables to map glyph ids back to Unicode. Without them a
+// PDF that relies on the standard fonts decodes č/ć/š/đ/ž as placeholder "n" — which
+// is exactly how "Nemačke" used to reach the AI as "Nema n ke".
+const PDFJS_DIR = path.dirname(_require.resolve("pdfjs-dist/package.json"));
+function pdfjsAssetUrl(folder: string): string {
+  return `file:///${path.join(PDFJS_DIR, folder).replace(/\\/g, "/")}/`;
+}
+
 async function extractPdfText(buffer: Buffer): Promise<string> {
   const doc = await (pdfjsLib as any).getDocument({
     data: new Uint8Array(buffer),
     useWorkerFetch: false,
     isEvalSupported: false,
-    useSystemFonts: true,
+    useSystemFonts: false,
+    standardFontDataUrl: pdfjsAssetUrl("standard_fonts"),
+    cMapUrl: pdfjsAssetUrl("cmaps"),
+    cMapPacked: true,
   }).promise;
   const pages: string[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
-    pages.push(content.items.map((item: any) => item.str ?? "").join(" "));
+    const text = content.items.map((item: any) => item.str ?? "").join(" ");
+    pages.push(text.replace(/[ \t]+/g, " ").trim());
   }
   return pages.join("\n").trim();
 }
@@ -271,21 +284,52 @@ app.get("/api/health", (_req, res) => {
     ok: true,
     ai: Boolean(groqClient),
     localAi: true,
-    ttsEnglish: Boolean(groqClient),
-    ttsSerbian: Boolean(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION),
+    // The free Google voice means speech works in both languages even with no TTS key.
+    ttsEnglish: true,
+    ttsSerbian: true,
+    ttsProvider: GEMINI_API_KEY ? "gemini" : "translate",
+    ttsFallback: "translate",
     storage: "local",
   });
 });
 
+// Groq's catalog has no vision model on this account, so images can only work when a
+// vision-capable model is configured explicitly. Better an honest 422 than a reply
+// invented from a picture the model never saw.
+const VISION_MODEL = process.env.GROQ_VISION_MODEL?.trim() ?? "";
+
+// The game asks for plain text (no Markdown), but models still slip bold/headings in.
+function toPlainText(input: string): string {
+  return input
+    .replace(/```[a-z]*\s*/gi, "")
+    .replace(/\*\*|__/g, "")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/\*/g, "")
+    .replace(/`/g, "")
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, "")
+    .replace(/^[ \t]*\*[ \t]+/gm, "- ")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 app.post("/api/ai/generate", async (req, res) => {
   const { contents, systemInstruction, generationConfig } = req.body;
+  const hasImage = containsImage(contents);
+  const wantsJson = generationConfig?.responseMimeType === "application/json";
 
   // Without a cloud key every AI call is answered by the offline engine, so the game
   // still works end to end. The only thing it can't do is read text out of images.
   const localAnswer = () => generateLocalContent({ contents, systemInstruction, generationConfig });
 
+  if (hasImage && !VISION_MODEL) {
+    return res.status(422).json({
+      error: "Čitanje teksta sa slike nije podržano. Sačuvaj lekciju kao PDF ili nalepi tekst.",
+    });
+  }
+
   if (!groqClient) {
-    if (containsImage(contents)) {
+    if (hasImage) {
       return res.status(422).json({
         error: "Čitanje teksta sa slike radi samo uz GROQ_API_KEY. Sačuvaj fajl kao PDF ili nalepi tekst.",
       });
@@ -303,15 +347,21 @@ app.post("/api/ai/generate", async (req, res) => {
   try {
     const messages = toGroqMessages(contents, systemInstruction);
     const completion = await groqClient.chat.completions.create(
-      { model: MODEL, messages, ...toGroqParams(generationConfig) },
+      { model: hasImage ? VISION_MODEL : MODEL, messages, ...toGroqParams(generationConfig) },
       { signal: controller.signal }
     );
     clearTimeout(timer);
-    if (!res.headersSent) res.json({ text: completion.choices[0]?.message?.content ?? "" });
+    const raw = completion.choices[0]?.message?.content ?? "";
+    // JSON answers must stay byte-for-byte parseable; everything else is plain text.
+    if (!res.headersSent) res.json({ text: wantsJson ? raw.trim() : toPlainText(raw) });
   } catch (error: any) {
     clearTimeout(timer);
     console.error("AI Error:", error.message);
     if (res.headersSent) return;
+    if (hasImage) {
+      // Never answer a picture with an invented lesson.
+      return sendError(502, "Model nije uspeo da pročita sliku. Sačuvaj lekciju kao PDF ili nalepi tekst.");
+    }
     // A quota or network failure shouldn't end the lesson — answer offline instead.
     try {
       res.json({ text: localAnswer(), local: true });
@@ -320,6 +370,213 @@ app.post("/api/ai/generate", async (req, res) => {
     }
   }
 });
+
+// ── Gemini TTS ─────────────────────────────────────────────────────────────
+// Preferred voice provider: one Gemini voice per character, and the model speaks
+// whatever language the text is written in (Serbian and English both covered).
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() ?? "";
+// Flash-Lite is the free-tier workhorse: same voices as the full model, but the full one
+// allows only 3 requests/minute on the free tier — far too few for a talking lesson.
+const GEMINI_TTS_MODEL = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-lite-tts";
+const GEMINI_TTS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+// The free tier allows only 3 requests/minute per model. Rotating across the TTS models
+// (each has its own quota) gives a lesson roughly 4x the headroom, and every model uses
+// the same voice names, so each character keeps its voice.
+// Only the 3.8 models are used: the older previews reject WAV audio and their free tier
+// is capped at 10 requests/day too, so falling back straight to the free Google voice
+// starts speech sooner than trying them first.
+const GEMINI_TTS_MODELS = [...new Set([GEMINI_TTS_MODEL])];
+// Only the 3.8 models accept speech_metadata; the older ones reject the request outright.
+const geminiSupportsStyle = (model: string) => model.startsWith("gemini-3.8");
+
+// Repeated lines (greetings, "nastavi") cost nothing, and a 429 benches only that model
+// for a while instead of failing every later message.
+const TTS_CACHE = new Map<string, string>();
+const TTS_CACHE_LIMIT = 200;
+const TTS_CACHE_FILE = path.join(DATA_DIR, "tts-cache.json");
+
+// Gemini's free tier only allows 10 lines per day, so every line it does produce is
+// written to disk and reused forever — restarting the app no longer throws it away.
+function loadTtsCache() {
+  try {
+    const stored = JSON.parse(fs.readFileSync(TTS_CACHE_FILE, "utf8")) as Record<string, string>;
+    for (const [key, value] of Object.entries(stored)) TTS_CACHE.set(key, value);
+  } catch {
+    // first run: no cache yet
+  }
+}
+
+let ttsCacheSaveTimer: NodeJS.Timeout | null = null;
+function saveTtsCacheSoon() {
+  if (ttsCacheSaveTimer) return;
+  ttsCacheSaveTimer = setTimeout(() => {
+    ttsCacheSaveTimer = null;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(TTS_CACHE_FILE, JSON.stringify(Object.fromEntries(TTS_CACHE)));
+    } catch (error) {
+      console.error("TTS cache save failed:", error);
+    }
+  }, 1500);
+}
+
+loadTtsCache();
+const geminiModelBlockedUntil = new Map<string, number>();
+
+const GEMINI_VOICES: Record<string, { voice: string; style: string }> = {
+  professor:      { voice: "Sadaltager", style: "warm, clear and encouraging teacher" },
+  "professor-en": { voice: "Sadaltager", style: "warm, clear and encouraging teacher" },
+  marko:          { voice: "Puck",  style: "curious, cheerful young student" },
+  stefan:         { voice: "Fenrir", style: "energetic, friendly and casual" },
+  jovana:         { voice: "Leda",  style: "warm, dreamy and artistic" },
+  viktor:         { voice: "Iapetus", style: "precise, serious and calm" },
+  vuk:            { voice: "Orus",  style: "confident, articulate and a little arrogant" },
+  // legacy ids still sent by cached bundles
+  nova:           { voice: "Puck",  style: "curious, cheerful young student" },
+  shimmer:        { voice: "Leda",  style: "warm, dreamy and artistic" },
+  onyx:           { voice: "Iapetus", style: "precise, serious and calm" },
+  fable:          { voice: "Orus",  style: "confident, articulate and a little arrogant" },
+};
+const GEMINI_DEFAULT_VOICE = { voice: "Puck", style: "friendly student" };
+
+function geminiAudioFrom(json: any): string | null {
+  const direct = json?.output_audio?.data ?? json?.outputAudio?.data;
+  if (typeof direct === "string" && direct.length > 0) return direct;
+  const blocks = (json?.steps ?? []).flatMap((step: any) => step?.content ?? []);
+  const audio = blocks.find((block: any) => block?.type === "audio" && block?.data);
+  return audio?.data ?? null;
+}
+
+async function geminiTTS(text: string, voiceId: string): Promise<Buffer> {
+  const chosen = GEMINI_VOICES[voiceId] ?? GEMINI_DEFAULT_VOICE;
+  const cacheKey = `${chosen.voice}|${chosen.style}|${text}`;
+  const cached = TTS_CACHE.get(cacheKey);
+  if (cached) return Buffer.from(cached, "base64");
+
+  const models = GEMINI_TTS_MODELS.filter(model => (geminiModelBlockedUntil.get(model) ?? 0) <= Date.now());
+  if (models.length === 0) throw new Error("Gemini TTS free quota exhausted for this minute");
+
+  let lastError: Error | null = null;
+  for (const model of models) {
+    const styled = geminiSupportsStyle(model);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const response = await fetch(GEMINI_TTS_URL, {
+        method: "POST",
+        headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text,
+              ...(styled ? { annotations: [{ type: "speech_metadata", style: chosen.style }] } : {}),
+            }],
+          }],
+          response_format: { type: "audio", mime_type: "audio/wav" },
+          generation_config: { speech_config: [{ voice: chosen.voice }] },
+        }),
+      });
+      if (!response.ok) {
+        const detail = await response.text();
+        if (response.status === 429) {
+          // Free-tier limits are both per-minute ("retry in 40s") and per-day ("9h53m").
+          const h = Number(detail.match(/(\d+)h/)?.[1] ?? 0);
+          const m = Number(detail.match(/(\d+)m/)?.[1] ?? 0);
+          const s = Number(detail.match(/(\d+)s/)?.[1] ?? 0);
+          const waitMs = (h * 3600 + m * 60 + s) * 1000 || 30_000;
+          geminiModelBlockedUntil.set(model, Date.now() + Math.min(Math.max(waitMs, 5_000), 24 * 3600 * 1000));
+        }
+        lastError = new Error(`Gemini TTS ${response.status} (${model}): ${detail.slice(0, 160)}`);
+        continue;
+      }
+      const audio = geminiAudioFrom(await response.json());
+      if (!audio) {
+        lastError = new Error(`Gemini TTS returned no audio (${model})`);
+        continue;
+      }
+      if (TTS_CACHE.size >= TTS_CACHE_LIMIT) {
+        const oldest = TTS_CACHE.keys().next().value;
+        if (oldest) TTS_CACHE.delete(oldest);
+      }
+      TTS_CACHE.set(cacheKey, audio);
+      saveTtsCacheSoon();
+      return Buffer.from(audio, "base64");
+    } catch (error: any) {
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError ?? new Error("Gemini TTS failed");
+}
+
+// ── Google Translate TTS ───────────────────────────────────────────────────
+// Free, no key, native Serbian and English, and it answers in well under a second.
+// It only accepts ~180 characters per request, so long lines are split by sentence.
+const TRANSLATE_TTS_LIMIT = 170;
+
+function splitForSpeech(text: string, max = TRANSLATE_TTS_LIMIT): string[] {
+  const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    const piece = sentence.trim();
+    if (!piece) continue;
+    if (piece.length > max) {
+      if (current.trim()) { chunks.push(current.trim()); current = ""; }
+      for (let i = 0; i < piece.length; i += max) {
+        const slice = piece.slice(i, i + max).trim();
+        if (slice) chunks.push(slice);
+      }
+      continue;
+    }
+    if ((current + " " + piece).trim().length > max) {
+      if (current.trim()) chunks.push(current.trim());
+      current = piece;
+    } else {
+      current = (current + " " + piece).trim();
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks;
+}
+
+const TRANSLATE_CACHE = new Map<string, string>();
+const TRANSLATE_CACHE_LIMIT = 120;
+
+async function translateChunk(chunk: string, target: string): Promise<Buffer> {
+  const cacheKey = `${target}|${chunk}`;
+  const cached = TRANSLATE_CACHE.get(cacheKey);
+  if (cached) return Buffer.from(cached, "base64");
+
+  const url = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob" +
+    `&tl=${target}&q=${encodeURIComponent(chunk)}`;
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0", Referer: "https://translate.google.com/" },
+  });
+  if (!response.ok) throw new Error(`Translate TTS ${response.status}`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+
+  if (TRANSLATE_CACHE.size >= TRANSLATE_CACHE_LIMIT) {
+    const oldest = TRANSLATE_CACHE.keys().next().value;
+    if (oldest) TRANSLATE_CACHE.delete(oldest);
+  }
+  TRANSLATE_CACHE.set(cacheKey, buffer.toString("base64"));
+  return buffer;
+}
+
+async function translateTTS(text: string, lang: string): Promise<Buffer[]> {
+  const target = lang === "sr" ? "sr" : "en";
+  const clips: Buffer[] = [];
+  for (const chunk of splitForSpeech(text)) clips.push(await translateChunk(chunk, target));
+  if (clips.length === 0) throw new Error("Translate TTS: empty text");
+  return clips;
+}
 
 // Maps the app's voice IDs (used in students.ts) → Groq Orpheus voice names.
 // Orpheus TTS is English-only. Serbian is routed to Azure Speech instead (see azureTTS below).
@@ -372,10 +629,72 @@ async function azureTTS(text: string): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer());
 }
 
+// Streams the line as newline-delimited JSON so the client can start speaking after
+// the first sentence (~0.5–0.8s) instead of waiting for the whole answer.
+app.post("/api/tts/stream", async (req, res) => {
+  const { text, voice, lang } = req.body;
+  if (!text) return res.status(400).json({ error: "Missing text." });
+  const input = truncateAtSentence(text);
+
+  res.setHeader("Content-Type", "application/x-ndjson");
+  res.setHeader("Cache-Control", "no-store");
+  res.flushHeaders?.();
+  let sent = false;
+
+  if (GEMINI_API_KEY) {
+    try {
+      const buffer = await geminiTTS(input, String(voice ?? ""));
+      res.write(JSON.stringify({ audio: buffer.toString("base64"), provider: "gemini" }) + "\n");
+      return res.end();
+    } catch (error: any) {
+      console.error("Gemini TTS Error:", error.message);
+    }
+  }
+
+  try {
+    const target = lang === "sr" ? "sr" : "en";
+    for (const chunk of splitForSpeech(input)) {
+      const buffer = await translateChunk(chunk, target);
+      res.write(JSON.stringify({ audio: buffer.toString("base64"), provider: "translate" }) + "\n");
+      sent = true;
+    }
+    if (sent) return res.end();
+  } catch (error: any) {
+    console.error("Translate TTS Error:", error.message);
+    if (sent) return res.end();
+  }
+
+  // Let the client fall back to the browser voice.
+  return res.status(501).json({ error: "No TTS service available" });
+});
+
 app.post("/api/tts", async (req, res) => {
   const { text, voice, lang } = req.body;
   if (!text) return res.status(400).json({ error: "Missing text." });
   const input = truncateAtSentence(text);
+
+  // Gemini first: it covers both languages with one voice per character.
+  if (GEMINI_API_KEY) {
+    try {
+      const buffer = await geminiTTS(input, String(voice ?? ""));
+      return res.json({ audio: buffer.toString("base64"), provider: "gemini" });
+    } catch (error: any) {
+      console.error("Gemini TTS Error:", error.message);
+      // fall through to the free Google voice, then Azure/Groq, then the browser voice
+    }
+  }
+
+  // Free fallback: fast, no key, works in both languages. Long lines arrive as clips.
+  try {
+    const clips = await translateTTS(input, String(lang ?? "sr"));
+    return res.json({
+      audio: clips[0].toString("base64"),
+      clips: clips.map(clip => clip.toString("base64")),
+      provider: "translate",
+    });
+  } catch (error: any) {
+    console.error("Translate TTS Error:", error.message);
+  }
 
   // Serbian → Azure Speech (Groq/Orpheus has no Serbian voice).
   if (lang === "sr") {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, Send, Volume2, VolumeX, ArrowLeft } from 'lucide-react';
-import { generateContentProxy, generateTTS } from '../lib/ai';
+import { generateContentProxy, streamTTS } from '../lib/ai';
 import { useLanguage } from '../lib/language';
 import { PixelButton, PixelPanel } from '../components/ui/Pixel';
 
@@ -23,11 +23,24 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
   const [isLoading, setIsLoading] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  // Voice preference survives reloads, so a silent recording session stays silent.
+  const [isMuted, setIsMuted] = useState(() => localStorage.getItem('feynit:voice') === 'off');
   const [teacherState, setTeacherState] = useState<'neutral' | 'talking' | 'thinking'>('neutral');
   const [sttSupported, setSttSupported] = useState(true);
-  const [lectureTitle, setLectureTitle] = useState('');
   const [lectureBullets, setLectureBullets] = useState<string[]>([]);
+  const [lectureTitle, setLectureTitle] = useState('');
+
+  const messagesBoxRef = useRef<HTMLDivElement>(null);
+  // A long professor answer gets a taller panel, but the board must stay visible.
+  const lastTeacherText = [...messages].reverse().find(m => m.sender === 'teacher')?.text ?? '';
+  const isLongReply = lastTeacherText.length > 220;
+
+  useEffect(() => {
+    const box = messagesBoxRef.current;
+    if (!box) return;
+    // Start a long answer from its first line instead of its end.
+    box.scrollTo({ top: isLongReply ? 0 : box.scrollHeight, behavior: 'smooth' });
+  }, [messages.length, isLongReply]);
 
   const recognitionRef = useRef<any>(null);
   const chatHistoryRef = useRef<ApiMessage[]>([]);
@@ -36,7 +49,7 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
   const initialized = useRef(false);
   const isListeningRef = useRef(false);
   const isSpeakingRef = useRef(false);
-  const isMutedRef = useRef(false);
+  const isMutedRef = useRef(isMuted);
 
   const speak = async (text: string) => {
     const cleanedText = text.replace(/\[.*?\]/g, '').trim();
@@ -55,8 +68,7 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     if (isListeningRef.current) recognitionRef.current?.stop();
 
     try {
-      const base64Audio = await generateTTS(cleanedText, 'professor-en', lang);
-      await playMp3Audio(base64Audio);
+      await streamTTS(cleanedText, 'professor-en', lang, clip => playMp3Audio(clip));
       setTeacherState('neutral');
     } catch (err) {
       console.error("TTS Error:", err);
@@ -83,7 +95,8 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     }
   };
 
-  const playMp3Audio = async (base64Data: string): Promise<void> => {
+  // Played at normal speed: changing the rate made the fallback voice sound muddy.
+  const playMp3Audio = async (base64Data: string, rate = 1): Promise<void> => {
     if (!audioContextRef.current) {
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
     }
@@ -98,6 +111,7 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     const source = audioCtx.createBufferSource();
     activeSourceRef.current = source;
     source.buffer = audioBuffer;
+    source.playbackRate.value = rate;
     source.connect(audioCtx.destination);
 
     return new Promise<void>((resolve) => {
@@ -112,8 +126,8 @@ export function LearningMode({ lessonText, onEndLearning, learningLevel }: Learn
     if (learningLevel === 'medium') modeText = 'Objasni balansirano, koristi stručne termine ali ih objasni (SREDNJI NIVO).';
     if (learningLevel === 'advanced') modeText = 'Objasni detaljno i duboko, sa fokusom na kompleksne delove materijala (NAPREDNI NIVO).';
 
-    return `Ti si PROFESOR u edukativnoj video igri.
-Tvoj zadatak je da naučiš studenta (korisnika) lekciju.
+    return `Ti si profesor sa 20 godina iskustva. Strpljiv si, topao i jasan — predaješ kao da sedite jedno naspram drugog.
+Tvoj zadatak je da naučiš učenika (korisnika) lekciju koristeći Feynmanovu tehniku.
 Nivo težine koji moraš pratiti je: ${modeText}
 
 Materijal za lekciju je:
@@ -122,21 +136,23 @@ ${lessonText}
 """
 
 PRAVILA ZA PROFESORA:
-1. Objašnjavaj lekciju deo po deo. Koristi Feynmanovu tehniku (jednostavno, analogije).
-2. Svakih par poruka postavi pitanje da proveriš znanje korisnika.
-3. Ako korisnik ne razume, pokušaj na drugi način.
-4. Budi ohrabrujuć i pozitivan.
-5. Nakon svakog objašnjenja, dodaj 1-3 bullet pointe koji sažimaju ključne tačke. Format: svaki bullet počinje sa "- " na novom redu. Svaki bullet mora biti KRATAK — maksimalno 5-6 reči, kao brza napomena, ne cela rečenica.
-6. NIKADA ne koristi Markdown simbole: bez **, bez ->, bez *, bez #, bez _. Samo čist tekst i "- " za bullet pointe.
-7. Odgovori moraju biti kratki i jasni, na ${t('aiLanguage')} jeziku.
-8. Započni razgovor toplim pozdravom i najavom teme.`;
+1. Predaj deo po deo: u jednoj poruci objasni JEDNU ideju, najviše oko 90 reči.
+2. Uvek je poveži sa konkretnim primerom ili analogijom iz svakodnevnog života.
+3. Posle objašnjenja postavi kratko pitanje kojim proveravaš da li je učenik razumeo.
+4. Ako učenik pogreši ili se zbuni, ne ponavljaj isto — objasni drugim rečima i jednostavnijim primerom.
+5. Ako učenik tačno odgovori, pohvali ga jednom rečenicom i pređi na sledeći deo.
+6. Ne izgovaraj celu lekciju odjednom i ne dodaj gradivo kojeg nema u materijalu.
+7. Nakon objašnjenja dodaj 1-3 bullet pointa koji sažimaju ključne tačke. Format: svaki bullet počinje sa "- " na novom redu, maksimalno 5-6 reči.
+8. NIKADA ne koristi Markdown simbole: bez **, bez ->, bez *, bez #, bez _. Samo čist tekst i "- " za bullet pointe.
+9. Započni toplim pozdravom, kratko se predstavi kao profesor i najavi temu — ne izmišljaj sebi lično ime.
+10. Odgovori moraju biti na ${t('aiLanguage')} jeziku.
+11. ${lang === 'sr' ? 'Piši isključivo na srpskom jeziku, latinicom i ekavicom (vreme, Nemačka) — nikako hrvatski (vrijeme, Njemačka) ni engleski.' : 'Write only in English.'}`;
   };
 
   useEffect(() => {
     if (!lessonText) return;
     const firstLine = lessonText.split('\n').find(l => l.trim().length > 2)?.trim() ?? '';
-    const words = firstLine.split(/\s+/).slice(0, 3).join(' ').toUpperCase();
-    setLectureTitle(words);
+    setLectureTitle(firstLine.slice(0, 42).toUpperCase());
   }, [lessonText]);
 
   const extractBullets = (text: string): string[] => {
@@ -254,7 +270,8 @@ PRAVILA ZA PROFESORA:
       </div>
 
       {/* Professor — overlaid on the left side, state-driven, no background of its own */}
-      <div className="absolute inset-y-0 left-0 z-[1] flex items-end pointer-events-none">
+      {/* Above the chalk writing so the professor stands in front of the board. */}
+      <div className="absolute inset-y-0 left-0 z-[2] flex items-end pointer-events-none">
         <AnimatePresence mode="wait">
           <motion.img
             key={teacherState}
@@ -270,33 +287,30 @@ PRAVILA ZA PROFESORA:
       </div>
 
 
+      {/* Notes written on the blackboard itself (board spans ~31–69% x, ~19–55% y). */}
       {lectureBullets.length > 0 && (
-        <div className="absolute z-20 p-3"
-          style={{ top: 'calc(1.5rem + 15%)', left: '35%', right: '29%', maxHeight: '45vh', overflowY: 'auto' }}
+        <div
+          className="absolute z-[1] pointer-events-none px-2"
+          style={{ top: '21%', left: '33%', right: '32%', maxHeight: '31%', overflow: 'hidden' }}
         >
           {lectureTitle && (
-            <p className="text-center text-white text-sm font-bold uppercase tracking-widest mb-3"
-              style={{ fontFamily: 'monospace', textShadow: '1px 1px 3px rgba(0,0,0,0.8)' }}
+            <p
+              className="text-center text-white/85 text-[10px] md:text-xs font-bold uppercase tracking-widest mb-2"
+              style={{ fontFamily: 'monospace', textShadow: '1px 1px 2px rgba(0,0,0,0.7)' }}
             >
               {lectureTitle}
             </p>
           )}
-          <ul className="flex flex-wrap gap-x-8 gap-y-2">
-            <AnimatePresence initial={false}>
-              {lectureBullets.map((bullet, i) => (
-                <motion.li
-                  key={i}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="flex gap-2 leading-snug"
-                  style={{ color: 'rgba(255,255,255,0.92)', fontSize: '0.85rem', fontFamily: '"Fredoka", sans-serif', textShadow: '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000' }}
-                >
-                  <span className="shrink-0 mt-0.5" style={{ color: 'rgba(255,255,255,0.7)' }}>–</span>
-                  <span>{bullet}</span>
-                </motion.li>
-              ))}
-            </AnimatePresence>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 justify-center">
+            {lectureBullets.slice(-6).map((bullet, i) => (
+              <li
+                key={i}
+                className="text-[10px] md:text-xs leading-snug"
+                style={{ color: 'rgba(255,255,255,0.92)', fontFamily: '"Fredoka", sans-serif', textShadow: '1px 1px 2px rgba(0,0,0,0.65)' }}
+              >
+                – {bullet}
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -307,9 +321,14 @@ PRAVILA ZA PROFESORA:
         </PixelButton>
       </div>
 
-      <div className="absolute bottom-0 inset-x-0 h-1/3 z-20 bg-gradient-to-t from-black via-black/80 to-transparent flex flex-col justify-end p-8">
+      <div
+        className={`absolute bottom-0 inset-x-0 z-20 bg-gradient-to-t from-black via-black/85 to-transparent flex flex-col justify-end transition-[height] duration-300 ${isLongReply ? 'h-[38%] p-4 md:p-5' : 'h-[28%] p-4 md:p-6'}`}
+      >
         <div className="max-w-6xl mx-auto w-full flex flex-col gap-4">
-          <div className="overflow-y-auto mb-2 max-h-36 flex flex-col gap-2 pr-1">
+          <div
+            ref={messagesBoxRef}
+            className={`overflow-y-auto mb-2 flex flex-col gap-2 pr-1 ${isLongReply ? 'max-h-[16vh]' : 'max-h-24'}`}
+          >
             <AnimatePresence mode="popLayout">
               {messages.slice(-6).map((m, i) => (
                 <motion.div
@@ -319,7 +338,9 @@ PRAVILA ZA PROFESORA:
                   exit={{ opacity: 0 }}
                   className={`flex ${m.sender === 'teacher' ? 'justify-start' : 'justify-end'}`}
                 >
-                  <div className={`px-3 py-2 border-2 text-sm max-w-[85%] leading-snug ${m.sender === 'teacher' ? 'bg-[#854d0e] border-[#422006] text-yellow-50' : 'bg-[#1e3a8a] border-[#0f1f4d] text-blue-50'}`}>
+                  <div
+                    className={`px-3 py-2 border-2 leading-snug ${isLongReply && m.sender === 'teacher' ? 'text-[13px] md:text-sm p-3 leading-relaxed max-w-full' : 'text-sm max-w-[85%]'} ${m.sender === 'teacher' ? 'bg-[#854d0e] border-[#422006] text-yellow-50' : 'bg-[#1e3a8a] border-[#0f1f4d] text-blue-50'}`}
+                  >
                     {m.text}
                   </div>
                 </motion.div>
@@ -361,6 +382,7 @@ PRAVILA ZA PROFESORA:
                 const next = !isMuted;
                 isMutedRef.current = next;
                 setIsMuted(next);
+                localStorage.setItem('feynit:voice', next ? 'off' : 'on');
                 if (next) {
                   try { activeSourceRef.current?.stop(); } catch (_) {}
                   window.speechSynthesis?.cancel();

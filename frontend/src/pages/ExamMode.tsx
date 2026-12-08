@@ -61,6 +61,7 @@ ${chatHistory || 'No transcript, use lesson text only.'}`
 Pitanja treba da budu fokusirana na ono što je zapravo predavano u transkriptu.
 
 Težina studenta: Nivo ${studentLevel} (Veći nivo znači kompleksnija pitanja).
+Sva pitanja i svi odgovori moraju biti na srpskom jeziku, latinicom i ekavicom (vreme, Nemačka) — nikako hrvatski (vrijeme, Njemačka) ni engleski.
 
 Vrati ISKLJUČIVO validan JSON u sledećem formatu (niz objekata):
 [

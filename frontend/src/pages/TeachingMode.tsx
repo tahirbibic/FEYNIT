@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, Send, Volume2, VolumeX, ArrowLeft } from 'lucide-react';
 import { Message } from '../App';
 import { Student } from '../data/students';
-import { generateContentProxy, generateTTS } from '../lib/ai';
+import { generateContentProxy, streamTTS } from '../lib/ai';
 import { useLanguage } from '../lib/language';
 import { PixelButton, PixelPanel, PixelProgressBar } from '../components/ui/Pixel';
 
@@ -36,7 +36,8 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
   const [isListening, setIsListening] = useState(false);
   const [selectedLang, setSelectedLang] = useState('sr-RS');
   const [studentState, setStudentState] = useState<'neutral' | 'thinking' | 'talking'>('neutral');
-  const [isTtsEnabled, setIsTtsEnabled] = useState(true);
+  // Shared with LearningMode: turning the voice off once keeps it off after a reload.
+  const [isTtsEnabled, setIsTtsEnabled] = useState(() => localStorage.getItem('feynit:voice') !== 'off');
   const [sttSupported, setSttSupported] = useState(true);
 
   const isListeningRef = useRef(false);
@@ -59,9 +60,9 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
 
     try {
       if (studentState === 'neutral') setStudentState('thinking');
-      const base64Audio = await generateTTS(cleanedText, activeStudent.voice, lang);
       setStudentState('talking');
-      await playMp3Audio(base64Audio);
+      const pitch = STUDENT_PITCH[activeStudent.id] ?? 1;
+      await streamTTS(cleanedText, activeStudent.voice, lang, clip => playMp3Audio(clip, pitch));
       setStudentState('neutral');
     } catch (err) {
       console.error("TTS Error:", err);
@@ -88,7 +89,9 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
     }
   };
 
-  const playMp3Audio = async (base64Data: string): Promise<void> => {
+  // The free provider gives everyone the same voice, so each student gets a small pitch shift.
+  const STUDENT_PITCH: Record<string, number> = { marko: 1.05, jovana: 1.09, viktor: 0.96, vuk: 0.93 };
+  const playMp3Audio = async (base64Data: string, rate = 1): Promise<void> => {
     if (!audioContextRef.current) {
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
     }
@@ -103,6 +106,7 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
     const source = audioCtx.createBufferSource();
     activeSourceRef.current = source;
     source.buffer = audioBuffer;
+    source.playbackRate.value = rate;
     source.connect(audioCtx.destination);
 
     return new Promise<void>((resolve) => {
@@ -112,23 +116,25 @@ export function TeachingMode({ lessonText, activeStudent, onEndTeaching }: Teach
   };
 
   const getSystemInstruction = () =>
-    `Ti si virtualni učenik ${activeStudent.name.toUpperCase()} u edukativnoj video igri.
+    `Ti si učenik ${activeStudent.name.toUpperCase()} u školskoj učionici. Ne predaješ ti — tebe profesor uči.
 ${activeStudent.prompt}
-${activeStudent.learningPrompt ?? ''}
-Tvoj zadatak je da naučiš novu temu od profesora.
 Materijal koji profesor treba da ti objasni je:
 """
 ${lessonText || '(Materijal nije učitan, pretvaraj se da ne znaš ništa i pitaj osnovna pitanja o temi koju profesor pomene)'}
 """
 
-Pravila ponašanja:
-1. Na početku budi zbunjen ili radoznao.
-2. Na kraju SVAKE poruke obavezno uključi ovaj tag: [CONFUSION: X] gde je X broj od 0 do 100.
-3. Ako je profesorovo objašnjenje komplikovano, povećaj zbunjenost (npr. [CONFUSION: 85]).
-4. Ako profesor koristi jednostavan jezik i analogije, smanji zbunjenost (npr. [CONFUSION: 15]).
-5. Odgovori moraju biti kratki (1-3 rečenice), na ${t('aiLanguage')} jeziku.
-6. Začni razgovor pitanjem o temi lekcije.
-7. Težina razumevanja je: ${activeStudent.difficulty}.`;
+Kako se ponašaš:
+1. Ti si učenik i nikada ne objašnjavaš temu sam — tražiš da ti profesor objasni.
+2. U svakoj poruci postavi bar jedno pitanje: "zašto", "kako", "šta ako", "možeš li primer", "šta to znači".
+3. Reaguj kao stvarni učenik: "Aha", "Čekaj", "Ne razumem baš", "Znači...".
+4. Ako ti nešto nije jasno, reci tačno koji deo i traži jednostavniji primer.
+5. Ponekad proveri svoje razumevanje: "Znači, X se dešava zato što Y?" — ali ne izmišljaj činjenice.
+6. Koristi svoje reči i primere iz svog sveta (fudbal, crtanje, igrice, matematika); ne prepisuj profesorove rečenice.
+7. Odgovori su kratki: 1-3 rečenice, na ${t('aiLanguage')} jeziku.
+8. Na kraju SVAKE poruke obavezno uključi tag [CONFUSION: X] gde je X broj od 0 do 100.
+9. Ako je objašnjenje komplikovano, povećaj zbunjenost (npr. [CONFUSION: 85]); ako je jednostavno i sa primerima, smanji je (npr. [CONFUSION: 15]).
+10. Težina razumevanja je: ${activeStudent.difficulty}.
+11. ${lang === 'sr' ? 'Piši isključivo na srpskom jeziku, latinicom i ekavicom (vreme, Nemačka) — nikako hrvatski (vrijeme, Njemačka) ni engleski.' : 'Write only in English.'}`;
 
   useEffect(() => {
     window.speechSynthesis?.getVoices();
@@ -229,10 +235,13 @@ Pravila ponašanja:
       const newHistory = [...apiHistory, { role: 'user' as const, parts: [{ text: userMessage }] }];
       setApiHistory(newHistory);
 
+      // Qwen follows the "student who keeps asking" persona better (and answers faster)
+      // than gpt-oss, which tended to give one flat sentence.
       const result = await generateContentProxy({
-        model: 'openai/gpt-oss-120b',
+        model: 'qwen/qwen3.8-27b',
         systemInstruction: getSystemInstruction(),
-        contents: newHistory
+        contents: newHistory,
+        generationConfig: { temperature: 0.9 },
       });
 
       let aiText = result.text || '';
@@ -291,6 +300,7 @@ Pravila ponašanja:
           onClick={() => {
             const next = !isTtsEnabled;
             setIsTtsEnabled(next);
+            localStorage.setItem('feynit:voice', next ? 'on' : 'off');
             if (!next) {
               try { activeSourceRef.current?.stop(); } catch (_) {}
               window.speechSynthesis?.cancel();

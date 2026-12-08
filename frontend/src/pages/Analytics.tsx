@@ -74,8 +74,26 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
     const generateReport = async () => {
       try {
         const chatText = transcript.map(m => `${m.sender}: ${m.text}`).join('\n');
-        const prompt = `
-          Analiziraj sesiju predavanja koristeći Feynmanovu tehniku.
+        // Kept fully in one language: mixing English instructions with a Serbian request
+        // made the model drift into Croatian ("povijest", "Njemačka", "utjecaj").
+        const prompt = lang === 'en'
+          ? `Analyse this teaching session using the Feynman technique.
+
+          ${lessonText ? `LESSON TOPIC:\n${lessonText.substring(0, 500)}\n` : ''}
+          TRANSCRIPT:
+          ${chatText}
+
+          STUDENT CONFUSION LEVEL: ${confusion}%
+
+          Reply in English only, with a single valid JSON object and no extra text:
+          {
+            "score": 1-100 (teaching score),
+            "goodPoints": ["what worked"],
+            "badPoints": ["what to improve"],
+            "summary": "a three-sentence conclusion"
+          }
+        `
+          : `Analiziraj ovu sesiju predavanja koristeći Feynmanovu tehniku.
 
           ${lessonText ? `TEMA LEKCIJE:\n${lessonText.substring(0, 500)}\n` : ''}
           TRANSKRIPT:
@@ -83,7 +101,8 @@ export function Analytics({ transcript, confusion, lessonText, history, onBack, 
 
           NIVO ZBUNJENOSTI UČENIKA: ${confusion}%
 
-          Return ONLY a valid JSON object ${lang === 'en' ? 'in ENGLISH' : 'na SRPSKOM jeziku'}:
+          Piši isključivo na srpskom jeziku, ekavicom i latinicom (vreme, Nemačka, istorija — nikako hrvatski: vrijeme, Njemačka, povijest).
+          Vrati isključivo jedan validan JSON objekat, bez ikakvog teksta pre ili posle:
           {
             "score": 1-100 (pedagoški skor),
             "goodPoints": ["lista pozitivnih stvari"],

@@ -27,6 +27,11 @@ export interface LeaderboardUser {
 const TOKEN_KEY = 'feynit_token';
 const USER_KEY = 'feynit_user';
 
+// Base URL for API calls. In development, Vite proxies /api to localhost:3001.
+// In production (Netlify), set VITE_API_BASE_URL to your backend URL (e.g., https://feynit-backend.onrender.com)
+// or use Netlify redirects (configured in netlify.toml) to proxy /api/* to the backend.
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+
 function readItem(key: string): string | null {
   try {
     return localStorage.getItem(key) ?? sessionStorage.getItem(key);
@@ -67,11 +72,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = readItem(TOKEN_KEY);
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  const url = `${API_BASE_URL}${path}`;
+
   let response: Response;
   try {
-    response = await fetch(path, { ...init, headers });
+    response = await fetch(url, { ...init, headers });
   } catch {
-    throw new ApiError('Server nije dostupan. Proveri da li backend radi na portu 3001.', 0);
+    throw new ApiError('Server nije dostupan. Proveri da li backend radi.', 0);
   }
 
   const raw = await response.text();

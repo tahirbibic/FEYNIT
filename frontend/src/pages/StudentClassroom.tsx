@@ -137,12 +137,6 @@ export function StudentClassroom({ onBack, onStartLearning, lessonText, setLesso
         </div>
       </button>
 
-      {lessonText && (
-        <div className="absolute top-[28%] left-[37%] w-[26%] h-[24%] pointer-events-none opacity-40 overflow-hidden">
-          <p className="text-[8px] font-pixel text-[#5d4037] text-center line-clamp-6 leading-tight">{lessonText}</p>
-        </div>
-      )}
-
       <div className="absolute top-10 right-10 flex gap-6 z-20">
         <PixelButton variant="danger" size="lg" onClick={onBack}>
           <ArrowLeft size={20} /> {t('back')}
@@ -171,26 +165,26 @@ export function StudentClassroom({ onBack, onStartLearning, lessonText, setLesso
               onTabChange={(id) => setPopupTab(id as 'upload' | 'biblioteka')}
             >
                 {popupTab === 'upload' && (
-                  <div className="flex flex-col lg:flex-row gap-8 flex-1">
-                    <div className="flex-[2] flex flex-col gap-6">
+                  <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
+                    <div className="flex-[2] flex flex-col gap-4 min-h-0 min-w-0">
                       <div className="flex gap-4">
-                        <PixelButton variant="secondary" size="lg" className="flex-1 justify-center" onClick={() => fileInputRef.current?.click()} disabled={isExtracting}>
+                        <PixelButton variant="secondary" size="md" className="w-full justify-center" onClick={() => fileInputRef.current?.click()} disabled={isExtracting}>
                           {isExtracting ? <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}><GraduationCap size={24} /></motion.div> : <BookOpen size={24} />}
                           {isExtracting ? t('analyzing') : t('uploadPdfImage')}
                         </PixelButton>
                         <input type="file" className="hidden" ref={fileInputRef} accept="application/pdf,image/*,text/plain" onChange={handleFileUpload} />
                       </div>
-                      <div className="flex-1 flex flex-col min-h-[300px]">
+                      <div className="flex-1 flex flex-col min-h-0">
                         <div className="flex justify-between items-end mb-2">
                           <label className="text-sm font-bold text-[#5e411b] uppercase tracking-widest flex items-center gap-2">
                             <div className="w-2 h-2 bg-red-600 rounded-full" /> {t('journalContent')}
                           </label>
                           <span className="text-[10px] text-[#8b5a33]/70">{lessonText.length} {t('characters')}</span>
                         </div>
-                        <textarea value={lessonText} onChange={(e) => setLessonText(e.target.value)} className="w-full flex-1 bg-[#f9f2e3] border-4 border-[#c2964e] p-6 text-lg md:text-xl text-[#3d2b1f] resize-none focus:outline-none focus:border-[#8b5a33] transition-colors leading-relaxed custom-scrollbar shadow-inner" placeholder={t('pasteLessonText')} />
+                        <textarea value={lessonText} onChange={(e) => setLessonText(e.target.value)} className="w-full flex-1 min-h-[160px] bg-[#f9f2e3] border-4 border-[#c2964e] p-4 md:p-5 text-base md:text-lg text-[#3d2b1f] resize-none focus:outline-none focus:border-[#8b5a33] transition-colors leading-relaxed custom-scrollbar shadow-inner" placeholder={t('pasteLessonText')} />
                       </div>
                     </div>
-                    <div className="flex-1 flex flex-col gap-8">
+                    <div className="flex-1 flex flex-col gap-4 min-h-0 overflow-y-auto custom-scrollbar pr-1">
                       <div className="bg-[#d4bb72]/40 border-4 border-[#c2964e] p-6">
                         <h3 className="font-retro text-xl mb-4 text-[#5e411b] border-b-2 border-[#c2964e]/40 pb-2">{t('lectureLevel')}</h3>
                         <div className="flex flex-col gap-3">
@@ -235,12 +229,12 @@ export function StudentClassroom({ onBack, onStartLearning, lessonText, setLesso
                     ) : (
                       <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
                         {documents.map((doc) => (
-                          <button key={doc.filename} onClick={() => loadFromBiblioteka(doc)} disabled={isExtracting} className="w-full text-left bg-[#f9f2e3] border-4 border-[#c2964e] p-5 hover:border-[#8b5a33] transition-all flex items-center gap-4 group disabled:opacity-50">
-                            <FileText size={32} className="text-[#c2964e] flex-shrink-0 group-hover:text-[#8b5a33]" />
+                          <button key={doc.filename} onClick={() => loadFromBiblioteka(doc)} disabled={isExtracting} className="w-full text-left bg-[#f9f2e3] border-4 border-[#c2964e] p-4 md:p-5 hover:border-[#8b5a33] transition-all flex items-center gap-4 group disabled:opacity-50">
+                            <FileText size={28} className="text-[#c2964e] flex-shrink-0 group-hover:text-[#8b5a33]" />
                             <div className="flex-1 min-w-0">
-                              <p className="font-retro text-xl text-[#5e411b] truncate">{doc.name}</p>
+                              <p className="font-retro text-base md:text-xl text-[#5e411b] truncate">{doc.name}</p>
                             </div>
-                            <span className="font-retro text-sm text-green-700 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">{t('load')} →</span>
+                            <span className="font-retro text-xs md:text-sm text-green-700 shrink-0 whitespace-nowrap">{t('load')} →</span>
                           </button>
                         ))}
                       </div>
